@@ -1,0 +1,225 @@
+/* ===== Палитра 1: Фирменная (Шампань / NakClean + Apple) ===== */
+:root,
+[data-palette="champagne"][data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0a0a0c;
+  --bg-grad: linear-gradient(135deg, #0a0a0c 0%, #0e0d11 54%, #15110a 100%);
+  --sidebar: #0d0d11;
+  --surface: linear-gradient(180deg, #19191f 0%, #141418 100%);
+  --surface-solid: #16161b;
+  --surface-2: #1e1e25;
+  --surface-hover: rgba(255, 255, 255, 0.055);
+  --field: #101014;
+  --border: rgba(255, 255, 255, 0.075);
+  --border-strong: rgba(255, 255, 255, 0.14);
+
+  --text: #f5f5f7;
+  --text-sub: #b4b4bf;
+  --muted: #7f7f8c;
+
+  --accent: #ddb44b;
+  --accent-soft: rgba(221, 180, 75, 0.10);
+  --accent-border: rgba(221, 180, 75, 0.62);
+  --accent-text: #ebd18a;
+
+  --ok: #3dd68c;
+  --ok-soft: rgba(61, 214, 140, 0.12);
+  --warn: #e5a93b;
+  --warn-soft: rgba(229, 169, 59, 0.12);
+  --crit: #e5484d;
+  --crit-soft: rgba(229, 72, 77, 0.13);
+  --info: #78aeff;
+  --info-soft: rgba(120, 174, 255, 0.15);
+
+  --tag-bg: rgba(255, 255, 255, 0.06);
+  --tag-text: #9d9da9;
+  --shadow-card: none;
+  --shadow-card-hover: none;
+}
+
+[data-palette="champagne"][data-theme="light"] {
+  color-scheme: light;
+  --bg: #f5f5f7;
+  --bg-grad: #f5f5f7;
+  --sidebar: #ecedf1;
+  --surface: #ffffff;
+  --surface-solid: #ffffff;
+  --surface-2: #f2f3f6;
+  --surface-hover: rgba(15, 23, 42, 0.045);
+  --field: #ffffff;
+  --border: rgba(15, 23, 42, 0.08);
+  --border-strong: rgba(15, 23, 42, 0.15);
+
+  --text: #1d1d1f;
+  --text-sub: #424247;
+  --muted: #6e6e73;
+
+  --accent: #0071e3;
+  --accent-soft: rgba(0, 113, 227, 0.09);
+  --accent-border: rgba(0, 113, 227, 0.50);
+  --accent-text: #0066cc;
+
+  --ok: #15803d;
+  --ok-soft: rgba(21, 128, 61, 0.10);
+  --warn: #b45309;
+  --warn-soft: rgba(180, 83, 9, 0.11);
+  --crit: #d92d20;
+  --crit-soft: rgba(217, 45, 32, 0.10);
+  --info: #0071e3;
+  --info-soft: rgba(0, 113, 227, 0.10);
+
+  --tag-bg: #f1f2f5;
+  --tag-text: #52555e;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05), 0 4px 12px rgba(15, 23, 42, 0.025);
+  --shadow-card-hover: 0 2px 6px rgba(15, 23, 42, 0.08), 0 8px 20px rgba(15, 23, 42, 0.045);
+}
+
+/* ===== Палитра 2: Графит и Изумруд ===== */
+[data-palette="emerald"][data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b0e11;
+  --bg-grad: linear-gradient(135deg, #0b0e11 0%, #0e1318 55%, #0c1614 100%);
+  --sidebar: #0e1216;
+  --surface: linear-gradient(180deg, #171d24 0%, #13181e 100%);
+  --surface-solid: #151b22;
+  --surface-2: #1d252e;
+  --surface-hover: rgba(255, 255, 255, 0.055);
+  --field: #0f1318;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.15);
+
+  --text: #f3f6f8;
+  --text-sub: #b0bcc7;
+  --muted: #7e8d9b;
+
+  --accent: #2ebd85;
+  --accent-soft: rgba(46, 189, 133, 0.11);
+  --accent-border: rgba(46, 189, 133, 0.60);
+  --accent-text: #56d7a5;
+
+  --ok: #3dd68c;
+  --ok-soft: rgba(61, 214, 140, 0.12);
+  --warn: #e5a93b;
+  --warn-soft: rgba(229, 169, 59, 0.12);
+  --crit: #e5484d;
+  --crit-soft: rgba(229, 72, 77, 0.13);
+  --info: #78aeff;
+  --info-soft: rgba(120, 174, 255, 0.15);
+
+  --tag-bg: rgba(255, 255, 255, 0.06);
+  --tag-text: #95a4b3;
+  --shadow-card: none;
+  --shadow-card-hover: none;
+}
+
+[data-palette="emerald"][data-theme="light"] {
+  color-scheme: light;
+  --bg: #f5f7f8;
+  --bg-grad: #f5f7f8;
+  --sidebar: #ebeff2;
+  --surface: #ffffff;
+  --surface-solid: #ffffff;
+  --surface-2: #eff3f5;
+  --surface-hover: rgba(15, 23, 32, 0.045);
+  --field: #ffffff;
+  --border: rgba(15, 23, 32, 0.08);
+  --border-strong: rgba(15, 23, 32, 0.16);
+
+  --text: #161c22;
+  --text-sub: #404c59;
+  --muted: #687684;
+
+  --accent: #0f8a5f;
+  --accent-soft: rgba(15, 138, 95, 0.10);
+  --accent-border: rgba(15, 138, 95, 0.50);
+  --accent-text: #0b724e;
+
+  --ok: #15803d;
+  --ok-soft: rgba(21, 128, 61, 0.10);
+  --warn: #b45309;
+  --warn-soft: rgba(180, 83, 9, 0.11);
+  --crit: #d92d20;
+  --crit-soft: rgba(217, 45, 32, 0.10);
+  --info: #0071e3;
+  --info-soft: rgba(0, 113, 227, 0.10);
+
+  --tag-bg: #eef2f5;
+  --tag-text: #4d5b6a;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05), 0 4px 12px rgba(15, 23, 42, 0.025);
+  --shadow-card-hover: 0 2px 6px rgba(15, 23, 42, 0.08), 0 8px 20px rgba(15, 23, 42, 0.045);
+}
+
+/* ===== Палитра 3: Монохром (Apple Минимал) ===== */
+[data-palette="mono"][data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b0b0d;
+  --bg-grad: #0b0b0d;
+  --sidebar: #0e0e11;
+  --surface: linear-gradient(180deg, #18181c 0%, #141417 100%);
+  --surface-solid: #16161a;
+  --surface-2: #1f1f24;
+  --surface-hover: rgba(255, 255, 255, 0.055);
+  --field: #101013;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+
+  --text: #f5f5f7;
+  --text-sub: #b4b4bd;
+  --muted: #82828e;
+
+  --accent: #e4e4e7;
+  --accent-soft: rgba(255, 255, 255, 0.09);
+  --accent-border: rgba(255, 255, 255, 0.45);
+  --accent-text: #ffffff;
+
+  --ok: #3dd68c;
+  --ok-soft: rgba(61, 214, 140, 0.12);
+  --warn: #e5a93b;
+  --warn-soft: rgba(229, 169, 59, 0.12);
+  --crit: #e5484d;
+  --crit-soft: rgba(229, 72, 77, 0.13);
+  --info: #78aeff;
+  --info-soft: rgba(120, 174, 255, 0.15);
+
+  --tag-bg: rgba(255, 255, 255, 0.06);
+  --tag-text: #9d9da8;
+  --shadow-card: none;
+  --shadow-card-hover: none;
+}
+
+[data-palette="mono"][data-theme="light"] {
+  color-scheme: light;
+  --bg: #f5f5f7;
+  --bg-grad: #f5f5f7;
+  --sidebar: #ecedf1;
+  --surface: #ffffff;
+  --surface-solid: #ffffff;
+  --surface-2: #f1f2f5;
+  --surface-hover: rgba(15, 23, 42, 0.045);
+  --field: #ffffff;
+  --border: rgba(15, 23, 42, 0.08);
+  --border-strong: rgba(15, 23, 42, 0.16);
+
+  --text: #1d1d1f;
+  --text-sub: #424247;
+  --muted: #6e6e73;
+
+  --accent: #1d1d1f;
+  --accent-soft: rgba(29, 29, 31, 0.075);
+  --accent-border: rgba(29, 29, 31, 0.36);
+  --accent-text: #1d1d1f;
+
+  --ok: #15803d;
+  --ok-soft: rgba(21, 128, 61, 0.10);
+  --warn: #b45309;
+  --warn-soft: rgba(180, 83, 9, 0.11);
+  --crit: #d92d20;
+  --crit-soft: rgba(217, 45, 32, 0.10);
+  --info: #0071e3;
+  --info-soft: rgba(0, 113, 227, 0.10);
+
+  --tag-bg: #f1f2f5;
+  --tag-text: #52555e;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05), 0 4px 12px rgba(15, 23, 42, 0.025);
+  --shadow-card-hover: 0 2px 6px rgba(15, 23, 42, 0.08), 0 8px 20px rgba(15, 23, 42, 0.045);
+}

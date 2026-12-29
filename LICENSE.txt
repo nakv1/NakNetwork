@@ -1,0 +1,45 @@
+NakNetwork - Proprietary License / Проприетарная лицензия
+© 2026 nak (github.com/nakv1). All rights reserved. Все права защищены.
+
+Author / Автор: nak (https://github.com/nakv1)
+
+==============================================================
+ENGLISH
+==============================================================
+
+This software ("NakNetwork"), including its source code, compiled
+binaries, design, name, logo and all related materials, is the
+exclusive intellectual property of the author ("nak").
+
+You MAY:
+  - Download and use the official build of NakNetwork for personal,
+    non-commercial purposes.
+
+You MAY NOT, without prior written permission of the author:
+  - Copy, reproduce, redistribute or resell the software or its
+    source code, in whole or in part.
+  - Modify the software and distribute modified versions.
+  - Use the software commercially without explicit permission.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+
+==============================================================
+РУССКИЙ
+==============================================================
+
+Данное программное обеспечение («NakNetwork»), включая исходный код,
+собранные бинарные файлы, дизайн, название, иконку и сопутствующие
+материалы, является исключительной интеллектуальной собственностью
+автора («nak»).
+
+Вы МОЖЕТЕ:
+  - Скачивать и использовать официальную сборку NakNetwork для личных
+    некоммерческих целей.
+
+Вы НЕ МОЖЕТЕ без предварительного письменного разрешения автора:
+  - Копировать, распространять или перепродавать программу либо её
+    исходный код целиком или частично.
+  - Изменять программу и распространять модифицированные сборки.
+  - Использовать программу в коммерческих целях без разрешения.
+
+ПРОГРАММА ПРЕДОСТАВЛЯЕТСЯ «КАК ЕСТЬ», БЕЗ КАКИХ-ЛИБО ГАРАНТИЙ.

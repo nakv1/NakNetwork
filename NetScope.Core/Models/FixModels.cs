@@ -11,7 +11,8 @@ public enum FixActionType
     EnableAdapterBinding = 4,
     SetWifiPowerMaxPerformance = 5,
     SetTcpAutoTuningNormal = 6,
-    SetAdapterDns = 7
+    SetAdapterDns = 7,
+    DisableDeliveryOptimizationP2P = 8
 }
 
 public sealed class FixActionDescriptor

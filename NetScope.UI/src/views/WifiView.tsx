@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useI18n } from '../i18n';
+import { exportCsvFile } from '../utils/csv';
 import {
   BandRecommendation,
   UiMode,
@@ -7,7 +9,7 @@ import {
   WifiScanPayload,
   WifiTab,
 } from '../types';
-import { IconClose, IconCopy, IconRefresh, IconSearch } from '../components/Icons';
+import { IconClose, IconCopy, IconExport, IconRefresh, IconSearch } from '../components/Icons';
 import { WifiSpectrumChart } from '../components/WifiSpectrumChart';
 
 interface Props {
@@ -37,10 +39,10 @@ type SortKey =
   | 'vendor'
   | 'security';
 
-function formatBand(band: WifiBand): string {
-  if (band === 'Band24GHz') return '2,4 ГГц';
-  if (band === 'Band5GHz') return '5 ГГц';
-  if (band === 'Band6GHz') return '6 ГГц';
+function formatBand(band: WifiBand, isEn = false): string {
+  if (band === 'Band24GHz') return isEn ? '2.4 GHz' : '2,4 ГГц';
+  if (band === 'Band5GHz') return isEn ? '5 GHz' : '5 ГГц';
+  if (band === 'Band6GHz') return isEn ? '6 GHz' : '6 ГГц';
   return '-';
 }
 
@@ -65,6 +67,8 @@ export const WifiView: React.FC<Props> = ({
   onOpenRouterGuide,
   onCopyNotice,
 }) => {
+  const { lang, tr } = useI18n();
+  const isEn = lang === 'en';
   const [search, setSearch] = useState('');
   const [bandFilter, setBandFilter] = useState<'all' | '24' | '5'>('all');
   const [spectrumBand, setSpectrumBand] = useState<WifiBand>('Band24GHz');
@@ -161,15 +165,15 @@ export const WifiView: React.FC<Props> = ({
   const copyText = async (text: string, label: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      onCopyNotice(`Скопировано: ${label}`);
+      onCopyNotice(tr(`Скопировано: ${label}`, `Copied: ${label}`));
     } catch {
-      onCopyNotice('Не удалось скопировать в буфер обмена.');
+      onCopyNotice(tr('Не удалось скопировать в буфер обмена.', 'Failed to copy to clipboard.'));
     }
   };
 
   const renderSecurityText = (net: WifiNetworkInfo) => {
     if (net.security === 'Open' || net.security === 'WEP') {
-      return <span className="sec-danger">{net.security} (открытая)</span>;
+      return <span className="sec-danger">{net.security} ({tr('открытая', 'open')})</span>;
     }
     return (
       <span className="sec-normal">
@@ -273,37 +277,74 @@ export const WifiView: React.FC<Props> = ({
     );
   };
 
+  const exportWifiCsv = async () => {
+    if (filteredNetworks.length === 0) return;
+    try {
+      const res = await exportCsvFile(
+        `naknetwork-wifi-${new Date().toISOString().slice(0, 10)}.csv`,
+        ['SSID', 'BSSID', 'Signal Quality %', 'RSSI dBm', 'Band', 'Channel', 'Width MHz', 'Security', 'WPS', 'Vendor', 'Model', 'Standard', 'Max Mbps', 'Country'],
+        filteredNetworks.map((n) => [
+          n.isHidden ? '<Hidden>' : n.ssid,
+          n.bssid,
+          n.signalQuality,
+          n.rssiDbm,
+          formatBand(n.band),
+          n.channel,
+          n.channelWidthMhz,
+          n.security,
+          n.wpsConfigured ? 'Yes' : 'No',
+          n.vendor,
+          n.routerModel,
+          `${n.wifiGeneration} ${n.phyType}`.trim(),
+          n.maxSpeedMbps,
+          n.countryCode,
+        ]),
+      );
+      if (res.saved && res.path) {
+        onCopyNotice(tr(`Таблица Wi-Fi сохранена в CSV: ${res.path}`, `Wi-Fi table exported to CSV: ${res.path}`));
+      }
+    } catch (err) {
+      onCopyNotice(err instanceof Error ? err.message : tr('Ошибка экспорта CSV', 'CSV export failed'));
+    }
+  };
+
   return (
     <>
       <div className="page-header">
         <div className="page-title-block">
-          <h1 className="page-title">Wi-Fi эфир</h1>
+          <h1 className="page-title">{tr('Wi-Fi эфир', 'Wi-Fi Analyzer')}</h1>
           <div className="page-subtitle">
             {connectedIface
-              ? `${connectedIface.connectedSsid || 'Не подключено'} · ${formatBand(connectedIface.band)} · Кан. ${connectedIface.channel} · Качество ${connectedIface.signalQuality}% · Линк ${Math.round(connectedIface.rxRateMbps)}/${Math.round(connectedIface.txRateMbps)} Мбит/с`
-              : 'Сканирование соседних сетей, спектр каналов и умный советник'}
+              ? `${connectedIface.connectedSsid || tr('Не подключено', 'Disconnected')} · ${formatBand(connectedIface.band, isEn)} · ${tr('Кан.', 'Ch')} ${connectedIface.channel} · ${tr('Качество', 'Quality')} ${connectedIface.signalQuality}% · ${tr('Линк', 'Link')} ${Math.round(connectedIface.rxRateMbps)}/${Math.round(connectedIface.txRateMbps)} ${tr('Мбит/с', 'Mbps')}`
+              : tr('Сканирование соседних сетей, спектр каналов и умный советник', 'Neighbor Wi-Fi scanner, channel spectrum, and smart channel advisor')}
           </div>
         </div>
 
         <div className="page-actions">
+          {uiMode === 'engineer' && activeTab === 'table' && filteredNetworks.length > 0 && (
+            <button className="btn" onClick={() => void exportWifiCsv()} title={tr('Экспорт таблицы Wi-Fi в CSV (Excel)', 'Export Wi-Fi table to CSV (Excel)')}>
+              <IconExport />
+              CSV
+            </button>
+          )}
           <select
             className="text-input"
             style={{ height: 36, fontSize: 13 }}
             value={autoRefreshSec}
             onChange={(e) => onAutoRefreshChange(Number(e.target.value))}
-            title="Интервал автоматического обновления списка Wi-Fi"
+            title={tr('Интервал автоматического обновления списка Wi-Fi', 'Auto-refresh interval')}
           >
-            <option value={0}>Авто: Выкл</option>
-            <option value={3}>Авто: 3 сек</option>
-            <option value={5}>Авто: 5 сек</option>
-            <option value={10}>Авто: 10 сек</option>
+            <option value={0}>{tr('Авто: Выкл', 'Auto: Off')}</option>
+            <option value={3}>{tr('Авто: 3 сек', 'Auto: 3s')}</option>
+            <option value={5}>{tr('Авто: 5 сек', 'Auto: 5s')}</option>
+            <option value={10}>{tr('Авто: 10 сек', 'Auto: 10s')}</option>
           </select>
           <button className="btn" disabled={loading} onClick={() => onScan(false)}>
             <IconRefresh className={loading ? 'spin' : undefined} />
-            Обновить
+            {tr('Обновить', 'Refresh')}
           </button>
           <button className="btn primary" disabled={loading} onClick={() => onScan(true)}>
-            Активный скан
+            {tr('Активный скан', 'Active Scan')}
           </button>
         </div>
       </div>
@@ -313,19 +354,19 @@ export const WifiView: React.FC<Props> = ({
           className={`subtab ${activeTab === 'table' ? 'active' : ''}`}
           onClick={() => onTabChange('table')}
         >
-          Таблица Wi-Fi ({networks.length})
+          {tr(`Таблица Wi-Fi (${networks.length})`, `Wi-Fi Table (${networks.length})`)}
         </button>
         <button
           className={`subtab ${activeTab === 'spectrum' ? 'active' : ''}`}
           onClick={() => onTabChange('spectrum')}
         >
-          Спектр каналов
+          {tr('Спектр каналов', 'Channel Spectrum')}
         </button>
         <button
           className={`subtab ${activeTab === 'advisor' ? 'active' : ''}`}
           onClick={() => onTabChange('advisor')}
         >
-          Советник
+          {tr('Советник', 'Advisor')}
         </button>
       </div>
 
@@ -360,13 +401,13 @@ export const WifiView: React.FC<Props> = ({
                     className="search-input"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Поиск: сеть, MAC, роутер..."
+                    placeholder={tr('Поиск: сеть, MAC, роутер...', 'Search SSID, MAC, router...')}
                     onKeyDown={(e) => {
                       if (e.key === 'Escape') setSearch('');
                     }}
                   />
                   {search && (
-                    <button className="search-clear" onClick={() => setSearch('')} title="Очистить">
+                    <button className="search-clear" onClick={() => setSearch('')} title={tr('Очистить', 'Clear')}>
                       <IconClose size={13} />
                     </button>
                   )}
@@ -377,19 +418,19 @@ export const WifiView: React.FC<Props> = ({
                     className={`seg-tab ${bandFilter === 'all' ? 'active' : ''}`}
                     onClick={() => setBandFilter('all')}
                   >
-                    Все ({networks.length})
+                    {tr('Все', 'All')} ({networks.length})
                   </button>
                   <button
                     className={`seg-tab ${bandFilter === '24' ? 'active' : ''}`}
                     onClick={() => setBandFilter('24')}
                   >
-                    2,4 ГГц ({networks.filter((n) => n.band === 'Band24GHz').length})
+                    {tr('2,4 ГГц', '2.4 GHz')} ({networks.filter((n) => n.band === 'Band24GHz').length})
                   </button>
                   <button
                     className={`seg-tab ${bandFilter === '5' ? 'active' : ''}`}
                     onClick={() => setBandFilter('5')}
                   >
-                    5 ГГц ({networks.filter((n) => n.band === 'Band5GHz').length})
+                    {tr('5 ГГц', '5 GHz')} ({networks.filter((n) => n.band === 'Band5GHz').length})
                   </button>
                 </div>
               </div>
@@ -400,7 +441,7 @@ export const WifiView: React.FC<Props> = ({
                   checked={showAllColumns}
                   onChange={(e) => setShowAllColumnsOverride(e.target.checked)}
                 />
-                Все колонки (BSSID, PHY, страна, эфир)
+                {tr('Все колонки (BSSID, PHY, страна, эфир)', 'All columns (BSSID, PHY, country, load)')}
               </label>
             </div>
 
@@ -409,48 +450,48 @@ export const WifiView: React.FC<Props> = ({
                 <thead>
                   <tr>
                     <th className={sortKey === 'ssid' ? 'sorted' : ''} onClick={() => toggleSort('ssid')}>
-                      Имя сети (SSID){sortArrow('ssid')}
+                      {tr('Имя сети (SSID)', 'Network Name (SSID)')}{sortArrow('ssid')}
                     </th>
                     <th
                       className={sortKey === 'signalQuality' ? 'sorted' : ''}
                       onClick={() => toggleSort('signalQuality')}
                     >
-                      Качество{sortArrow('signalQuality')}
+                      {tr('Качество', 'Quality')}{sortArrow('signalQuality')}
                     </th>
                     <th className={sortKey === 'rssiDbm' ? 'sorted' : ''} onClick={() => toggleSort('rssiDbm')}>
-                      Сигнал{sortArrow('rssiDbm')}
+                      {tr('Сигнал', 'Signal')}{sortArrow('rssiDbm')}
                     </th>
                     <th className={sortKey === 'band' ? 'sorted' : ''} onClick={() => toggleSort('band')}>
-                      Диап.{sortArrow('band')}
+                      {tr('Диап.', 'Band')}{sortArrow('band')}
                     </th>
                     <th className={sortKey === 'channel' ? 'sorted' : ''} onClick={() => toggleSort('channel')}>
-                      Кан.{sortArrow('channel')}
+                      {tr('Кан.', 'Ch')}{sortArrow('channel')}
                     </th>
                     <th
                       className={sortKey === 'channelWidthMhz' ? 'sorted' : ''}
                       onClick={() => toggleSort('channelWidthMhz')}
                     >
-                      Ширина{sortArrow('channelWidthMhz')}
+                      {tr('Ширина', 'Width')}{sortArrow('channelWidthMhz')}
                     </th>
                     <th className={sortKey === 'security' ? 'sorted' : ''} onClick={() => toggleSort('security')}>
-                      Защита{sortArrow('security')}
+                      {tr('Защита', 'Security')}{sortArrow('security')}
                     </th>
                     <th className={sortKey === 'vendor' ? 'sorted' : ''} onClick={() => toggleSort('vendor')}>
-                      Роутер / Производитель{sortArrow('vendor')}
+                      {tr('Роутер / Производитель', 'Router / Vendor')}{sortArrow('vendor')}
                     </th>
-                    {showAllColumns && <th>Стандарт</th>}
+                    {showAllColumns && <th>{tr('Стандарт', 'Standard')}</th>}
                     {showAllColumns && (
                       <th
                         className={sortKey === 'maxSpeedMbps' ? 'sorted' : ''}
                         onClick={() => toggleSort('maxSpeedMbps')}
                       >
-                        Макс.{sortArrow('maxSpeedMbps')}
+                        {tr('Макс.', 'Max')}{sortArrow('maxSpeedMbps')}
                       </th>
                     )}
-                    {showAllColumns && <th>Диапазон</th>}
+                    {showAllColumns && <th>{tr('Диапазон', 'Range')}</th>}
                     {showAllColumns && <th>BSSID (MAC)</th>}
-                    {showAllColumns && <th>Стр.</th>}
-                    {showAllColumns && <th>Эфир / Кл.</th>}
+                    {showAllColumns && <th>{tr('Стр.', 'Ctry')}</th>}
+                    {showAllColumns && <th>{tr('Эфир / Кл.', 'Load / St.')}</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -465,10 +506,10 @@ export const WifiView: React.FC<Props> = ({
                       >
                         <td>
                           <span style={{ fontWeight: net.isConnected ? 650 : 500 }}>
-                            {net.isHidden ? '<Скрытая>' : net.ssid}
+                            {net.isHidden ? tr('<Скрытая>', '<Hidden>') : net.ssid}
                           </span>
-                          {net.isConnected && <span className="tag-inline">· Ваша</span>}
-                          {net.isOwnCompanionDevice && <span className="tag-inline iot">· Свой IoT</span>}
+                          {net.isConnected && <span className="tag-inline">· {tr('Ваша', 'Yours')}</span>}
+                          {net.isOwnCompanionDevice && <span className="tag-inline iot">· {tr('Свой IoT', 'Own IoT')}</span>}
                           {net.isDfs && <span className="tag-inline dfs">· DFS</span>}
                         </td>
                         <td>
@@ -490,9 +531,9 @@ export const WifiView: React.FC<Props> = ({
                         <td className="mono" style={{ color: signalColor(net.rssiDbm) }}>
                           {net.rssiDbm} dBm
                         </td>
-                        <td className="mono">{formatBand(net.band)}</td>
+                        <td className="mono">{formatBand(net.band, isEn)}</td>
                         <td className="mono" style={{ fontWeight: 600 }}>{net.channel}</td>
-                        <td className="mono">{net.channelWidthMhz} МГц</td>
+                        <td className="mono">{net.channelWidthMhz} {tr('МГц', 'MHz')}</td>
                         <td>{renderSecurityText(net)}</td>
                         <td>
                           <span>{net.vendor}</span>

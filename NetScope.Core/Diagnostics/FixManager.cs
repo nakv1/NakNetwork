@@ -80,6 +80,7 @@ public sealed class FixManager
             FixActionType.EnableAdapterBinding => await ApplyBindingFixAsync(fix, enable: true, ct).ConfigureAwait(false),
             FixActionType.SetWifiPowerMaxPerformance => await ApplyWifiPowerMaxAsync(fix, ct).ConfigureAwait(false),
             FixActionType.SetTcpAutoTuningNormal => await ApplyTcpAutoTuningNormalAsync(fix, ct).ConfigureAwait(false),
+            FixActionType.DisableDeliveryOptimizationP2P => await ApplyDeliveryOptimizationP2PAsync(fix, ct).ConfigureAwait(false),
             _ => new FixExecutionResult
             {
                 Success = false,
@@ -140,6 +141,8 @@ public sealed class FixManager
                 await RollbackTcpAutoTuningAsync(snapshot, ct).ConfigureAwait(false),
             FixActionType.SetAdapterDns =>
                 await RollbackDnsAsync(snapshot, ct).ConfigureAwait(false),
+            FixActionType.DisableDeliveryOptimizationP2P =>
+                await RollbackDeliveryOptimizationAsync(snapshot, ct).ConfigureAwait(false),
             _ => new CommandResult(-1, string.Empty, "Неподдерживаемый тип снимка.")
         };
 
@@ -550,6 +553,60 @@ public sealed class FixManager
         }
         lines.Add("ipconfig /flushdns | Out-Null");
         return await _executor.RunPowerShellAsync(string.Join("\n", lines), timeoutMs: 15000, ct).ConfigureAwait(false);
+    }
+
+    private async Task<FixExecutionResult> ApplyDeliveryOptimizationP2PAsync(FixActionDescriptor fix, CancellationToken ct)
+    {
+        int? prevMode = WindowsSystemProbe.ReadDeliveryOptimizationMode();
+        const string regPath = @"HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\DeliveryOptimization\Config";
+        string script = $"New-Item -Path '{regPath}' -Force | Out-Null; Set-ItemProperty -Path '{regPath}' -Name 'DODownloadMode' -Type DWord -Value 0";
+
+        var cmd = await _executor.RunPowerShellAsync(script, timeoutMs: 12000, ct).ConfigureAwait(false);
+        if (cmd.ExitCode != 0)
+        {
+            return new FixExecutionResult
+            {
+                Success = false,
+                Message = "Не удалось отключить P2P-раздачу обновлений Windows.",
+                ErrorMessage = cmd.StandardError
+            };
+        }
+
+        var snapshot = new FixSnapshot
+        {
+            SnapshotId = $"do-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..4]}",
+            CreatedUtc = DateTime.UtcNow,
+            FixId = fix.Id,
+            FixTitle = fix.Title,
+            ActionType = FixActionType.DisableDeliveryOptimizationP2P,
+            PreviousState = new Dictionary<string, string>
+            {
+                ["DODownloadMode"] = prevMode.HasValue ? prevMode.Value.ToString() : "MISSING"
+            },
+            AppliedState = new Dictionary<string, string>
+            {
+                ["DODownloadMode"] = "0"
+            }
+        };
+
+        RecordExternalSnapshot(snapshot);
+        return new FixExecutionResult
+        {
+            Success = true,
+            SnapshotId = snapshot.SnapshotId,
+            Message = "P2P-раздача обновлений Windows в интернет отключена (режим только HTTP). Изменение сохранено в журнал откатов."
+        };
+    }
+
+    private async Task<CommandResult> RollbackDeliveryOptimizationAsync(FixSnapshot snapshot, CancellationToken ct)
+    {
+        const string regPath = @"HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\DeliveryOptimization\Config";
+        string prev = snapshot.PreviousState.GetValueOrDefault("DODownloadMode", "MISSING");
+        string script = int.TryParse(prev, out int prevVal)
+            ? $"New-Item -Path '{regPath}' -Force | Out-Null; Set-ItemProperty -Path '{regPath}' -Name 'DODownloadMode' -Type DWord -Value {prevVal}"
+            : $"Remove-ItemProperty -Path '{regPath}' -Name 'DODownloadMode' -ErrorAction SilentlyContinue";
+
+        return await _executor.RunPowerShellAsync(script, timeoutMs: 12000, ct).ConfigureAwait(false);
     }
 
     private static void TryParseSingleBool(string rawJson, string prop, out bool value)

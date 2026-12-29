@@ -21,7 +21,8 @@ public enum DiagnosticCategory
     Bluetooth = 4,
     VpnAndRoutes = 5,
     TcpStack = 6,
-    Location = 7
+    Location = 7,
+    DeliveryOptimization = 8
 }
 
 public sealed class DiagnosticCheck
@@ -138,6 +139,10 @@ public sealed class SystemDiagnosticsSnapshot
     public TcpGlobalState TcpGlobal { get; set; } = new();
     public LocationPermissionState LocationPermission { get; set; } = new();
     public BluetoothAdapterState Bluetooth { get; set; } = new();
+    /// <summary>
+    /// Режим Delivery Optimization (DODownloadMode): 0=HTTP only, 1=LAN, 2=LAN+Group, 3=LAN+Internet P2P, 99=Simple, null=по умолчанию Windows.
+    /// </summary>
+    public int? DeliveryOptimizationMode { get; set; }
     public List<string> ProbeWarnings { get; set; } = new();
 }
 

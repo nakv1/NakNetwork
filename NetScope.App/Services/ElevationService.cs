@@ -65,4 +65,28 @@ public static class ElevationService
             return (false, $"Не удалось открыть браузер: {ex.Message}");
         }
     }
+
+    public static (bool Opened, string Message) OpenExternalUrl(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            || !uri.Host.EndsWith("github.com", StringComparison.OrdinalIgnoreCase))
+        {
+            return (false, "Разрешено открытие только ссылок https://github.com.");
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = uri.ToString(),
+                UseShellExecute = true
+            });
+            return (true, "Открыто.");
+        }
+        catch (Exception ex)
+        {
+            return (false, $"Не удалось открыть ссылку: {ex.Message}");
+        }
+    }
 }

@@ -121,10 +121,10 @@ public sealed class BufferbloatOptions
     public int ParallelStreams { get; set; } = 3;
     public List<string> DownloadTestUrls { get; set; } =
     [
-        "https://speed.cloudflare.com/__down?bytes=25000000",
+        "https://hel1-speed.hetzner.com/100MB.bin",
         "https://fsn1-speed.hetzner.com/100MB.bin",
-        "https://nbg1-speed.hetzner.com/100MB.bin",
-        "https://proof.ovh.net/files/10Mb.dat"
+        "https://speed.cloudflare.com/__down?bytes=25000000",
+        "https://nbg1-speed.hetzner.com/100MB.bin"
     ];
 }
 
@@ -266,7 +266,7 @@ public sealed class NetworkAppsSnapshot
 public sealed class NetScopeFullReport
 {
     public DateTime GeneratedUtc { get; set; } = DateTime.UtcNow;
-    public string Version { get; set; } = "1.0.0";
+    public string Version { get; set; } = "1.1.0";
     public WifiScanResult? WifiScan { get; set; }
     public ChannelAdviceReport? ChannelAdvice { get; set; }
     public SystemDiagnosticsReport? SystemDiagnostics { get; set; }

@@ -2,6 +2,7 @@ using System.Net;
 using NetScope.Core.Diagnostics;
 using NetScope.Core.Models;
 using NetScope.Core.Network;
+using NetScope.Core.Updates;
 using Xunit;
 
 namespace NetScope.Tests;
@@ -465,6 +466,62 @@ public sealed class DiagnosticsAndNetworkTests
         Assert.False(isDhcpCf);
         Assert.Equal("cloudflare", presetCf);
         Assert.Equal("Cloudflare", nameCf);
+    }
+
+    [Fact]
+    public void AppUpdateService_ParsesLatestRelease_ComparesVersions_AndExtractsNotes()
+    {
+        string releaseJson = """
+            {
+              "tag_name": "v1.1.0",
+              "html_url": "https://github.com/nakv1/NakNetwork/releases/tag/v1.1.0",
+              "body": "## Обновление\n- **Английский язык:** полная локализация RU / EN.\n- Двойной график `Роутер vs Интернет`.\n",
+              "assets": [
+                { "name": "NakNetwork.exe", "browser_download_url": "https://github.com/nakv1/NakNetwork/releases/download/v1.1.0/NakNetwork.exe" },
+                { "name": "NakNetwork.exe.sha256", "browser_download_url": "https://github.com/nakv1/NakNetwork/releases/download/v1.1.0/NakNetwork.exe.sha256" }
+              ]
+            }
+            """;
+
+        var newer = AppUpdateService.ParseLatestReleaseJson(releaseJson, "1.0.1", canSelfUpdate: true);
+        Assert.True(newer.Checked);
+        Assert.True(newer.Available);
+        Assert.Equal("1.0.1", newer.CurrentVersion);
+        Assert.Equal("1.1.0", newer.LatestVersion);
+        Assert.EndsWith("NakNetwork.exe", newer.ExeDownloadUrl);
+        Assert.EndsWith("NakNetwork.exe.sha256", newer.ShaDownloadUrl);
+        Assert.Equal(2, newer.ReleaseNotes.Count);
+        Assert.Equal("Английский язык: полная локализация RU / EN.", newer.ReleaseNotes[0]);
+
+        var same = AppUpdateService.ParseLatestReleaseJson(releaseJson, "1.1.0", canSelfUpdate: true);
+        Assert.True(same.Checked);
+        Assert.False(same.Available);
+    }
+
+    [Fact]
+    public void SystemDiagnosticsEngine_DetectsDeliveryOptimizationP2P_AndDualPingVerdictWorks()
+    {
+        var snap = new SystemDiagnosticsSnapshot
+        {
+            DeliveryOptimizationMode = 3 // LAN + Internet P2P
+        };
+
+        var report = SystemDiagnosticsEngine.Evaluate(snap);
+        var doCheck = report.Checks.FirstOrDefault(c => c.Id == "delivery-optimization-p2p");
+        Assert.NotNull(doCheck);
+        Assert.Equal(DiagnosticSeverity.Warning, doCheck!.Severity);
+        Assert.True(doCheck.CanAutoFix);
+        Assert.Equal("disable-delivery-p2p", doCheck.FixId);
+
+        // Dual ping verdicts: flat router + spiking internet -> ISP; spiking both -> Wi-Fi/Router
+        var (ispCode, _) = LivePingMonitor.EvaluateDualPingVerdict([1.5, 2.0, 1.8, 2.1], [20, 22, 135, 21], 0, 0);
+        Assert.Equal("isp", ispCode);
+
+        var (wifiCode, _) = LivePingMonitor.EvaluateDualPingVerdict([2, 3, 95, 2], [22, 24, 120, 23], 0, 0);
+        Assert.Equal("wifi", wifiCode);
+
+        var (okCode, _) = LivePingMonitor.EvaluateDualPingVerdict([1.5, 1.8, 2.0, 1.9], [21, 22, 23, 21], 0, 0);
+        Assert.Equal("ok", okCode);
     }
 
     private sealed class FakeCommandExecutor : ICommandExecutor

@@ -1,6 +1,7 @@
 export type ThemeMode = 'dark' | 'light';
 export type PaletteName = 'champagne' | 'emerald' | 'mono';
 export type UiMode = 'simple' | 'engineer';
+export type LanguageCode = 'ru' | 'en';
 
 export type NavSection =
   | 'overview'
@@ -18,6 +19,7 @@ export interface AppSettings {
   theme: ThemeMode;
   palette: PaletteName;
   mode: UiMode;
+  language: LanguageCode;
   smartHomeNoDfs: boolean;
 }
 
@@ -26,10 +28,74 @@ export interface AppInfo {
   machineName: string;
   osVersion: string;
   isAdministrator: boolean;
+  canSelfUpdate?: boolean;
+  wasJustUpdated?: boolean;
   startupSection?: string;
   rollbackJournalPath: string;
   historyPath: string;
   settings: AppSettings;
+}
+
+export interface UpdateCheckResult {
+  checked: boolean;
+  available: boolean;
+  currentVersion: string;
+  latestVersion: string;
+  releaseUrl: string;
+  exeDownloadUrl: string;
+  shaDownloadUrl: string;
+  canSelfUpdate: boolean;
+  releaseNotes: string[];
+  errorMessage?: string | null;
+}
+
+export interface ReleaseNotesResult {
+  version: string;
+  items: string[];
+  url: string;
+}
+
+export interface UpdateProgressEvent {
+  percent: number;
+  stage: string;
+}
+
+export interface DualPingSample {
+  sequence: number;
+  timestampLocal: string;
+  routerTarget: string;
+  internetTarget: string;
+  routerMs?: number | null;
+  internetMs?: number | null;
+  routerLossPercent: number;
+  internetLossPercent: number;
+  routerAvgMs?: number | null;
+  internetAvgMs?: number | null;
+  routerJitterMs?: number | null;
+  internetJitterMs?: number | null;
+  verdict: string;
+  verdictCode: 'ok' | 'wifi' | 'isp' | 'both';
+}
+
+export interface GameServerPingItem {
+  id: string;
+  game: string;
+  region: string;
+  host: string;
+  method: string;
+  sent: number;
+  received: number;
+  lossPercent: number;
+  minMs?: number | null;
+  avgMs?: number | null;
+  maxMs?: number | null;
+  jitterMs?: number | null;
+}
+
+export interface GamePingBenchmarkResult {
+  timestampUtc: string;
+  servers: GameServerPingItem[];
+  bestServerLabel?: string | null;
 }
 
 // ===== Wi-Fi =====

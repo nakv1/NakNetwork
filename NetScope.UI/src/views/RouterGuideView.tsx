@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useI18n } from '../i18n';
 import { ChannelAdviceReport, WifiNetworkInfo } from '../types';
 import { IconExternal, IconRefresh } from '../components/Icons';
 
@@ -198,6 +199,7 @@ export const RouterGuideView: React.FC<Props> = ({
   onScanWifi,
   onOpenRouter,
 }) => {
+  const { tr } = useI18n();
   const detectedBrand = useMemo(
     () => detectBrand(connectedNetwork?.vendor, connectedNetwork?.routerModel),
     [connectedNetwork?.vendor, connectedNetwork?.routerModel],
@@ -220,19 +222,22 @@ export const RouterGuideView: React.FC<Props> = ({
       (advice.band5.ownBssid || advice.band5.channelScores.some((c) => c.directNetworksCount > 0)),
   );
   const rec24Label = hasScanned24 && advice?.band24
-    ? `Кан. ${advice.band24.recommendedChannel} · ${advice.band24.recommendedWidthMhz} МГц`
-    : 'Сначала просканируй эфир';
+    ? `${tr('Кан.', 'Ch')} ${advice.band24.recommendedChannel} · ${advice.band24.recommendedWidthMhz} ${tr('МГц', 'MHz')}`
+    : tr('Сначала просканируй эфир', 'Scan Wi-Fi first');
   const rec5Label = hasScanned5 && advice?.band5
-    ? `Кан. ${advice.band5.recommendedChannel} · ${advice.band5.recommendedWidthMhz} МГц`
-    : 'Сначала просканируй эфир';
+    ? `${tr('Кан.', 'Ch')} ${advice.band5.recommendedChannel} · ${advice.band5.recommendedWidthMhz} ${tr('МГц', 'MHz')}`
+    : tr('Сначала просканируй эфир', 'Scan Wi-Fi first');
 
   return (
     <>
       <div className="page-header">
         <div className="page-title-block">
-          <h1 className="page-title">Настройка роутера</h1>
+          <h1 className="page-title">{tr('Настройка роутера', 'Router Setup Guide')}</h1>
           <div className="page-subtitle">
-            Пошаговые схемы меню под твой роутер, разделение 2,4/5 ГГц и ремонт слетающих репитеров
+            {tr(
+              'Пошаговые схемы меню под твой роутер, разделение 2,4/5 ГГц и ремонт слетающих репитеров',
+              'Step-by-step menu settings for your router, splitting 2.4/5 GHz, and fixing dropped repeaters',
+            )}
           </div>
         </div>
 
@@ -240,7 +245,7 @@ export const RouterGuideView: React.FC<Props> = ({
           {gatewayIp && (
             <button className="btn primary" onClick={() => onOpenRouter(gatewayIp)}>
               <IconExternal />
-              Открыть роутер ({gatewayIp})
+              {tr(`Открыть роутер (${gatewayIp})`, `Open Router (${gatewayIp})`)}
             </button>
           )}
         </div>
@@ -248,27 +253,26 @@ export const RouterGuideView: React.FC<Props> = ({
 
       <div className="subtabs-bar">
         <button className={`subtab ${scenario === 'setup' ? 'active' : ''}`} onClick={() => setScenario('setup')}>
-          Настройка с нуля
+          {tr('Настройка с нуля', 'Clean Setup')}
         </button>
         <button className={`subtab ${scenario === 'split' ? 'active' : ''}`} onClick={() => setScenario('split')}>
-          Разделить 2,4 и 5 ГГц
+          {tr('Разделить 2,4 и 5 ГГц', 'Split 2.4 & 5 GHz')}
         </button>
         <button className={`subtab ${scenario === 'mesh' ? 'active' : ''}`} onClick={() => setScenario('mesh')}>
-          Репитеры и Mesh
+          {tr('Репитеры и Mesh', 'Repeaters & Mesh')}
         </button>
       </div>
 
       <div className="page-body">
-        {/* Полоска автоопределения и выбор бренда */}
         <div className="banner" style={{ marginBottom: 12 }}>
           <div>
             <strong>
               {connectedNetwork
-                ? `Определён роутер: ${connectedNetwork.vendor}${connectedNetwork.routerModel ? ` (${connectedNetwork.routerModel})` : ''}`
-                : 'Выбери марку роутера ниже'}
+                ? `${tr('Определён роутер:', 'Detected router:')} ${connectedNetwork.vendor}${connectedNetwork.routerModel ? ` (${connectedNetwork.routerModel})` : ''}`
+                : tr('Выбери марку роутера ниже', 'Select your router brand below')}
             </strong>
             <div className="card-sub">
-              Вход в панель: <span className="mono">{gatewayIp ? `http://${gatewayIp}` : guide.defaultUrl}</span>
+              {tr('Вход в панель:', 'Admin panel:')} <span className="mono">{gatewayIp ? `http://${gatewayIp}` : guide.defaultUrl}</span>
             </div>
           </div>
 
@@ -303,18 +307,18 @@ export const RouterGuideView: React.FC<Props> = ({
               <div className="card-header" style={{ marginBottom: 4 }}>
                 <div>
                   <h3 className="card-title">
-                    Что выставить в меню {guide.name} (под твой эфир)
+                    {tr(`Что выставить в меню ${guide.name} (под твой эфир)`, `Recommended ${guide.name} settings (from your scan)`)}
                   </h3>
                   <div className="card-sub">
                     {hasScanned24 && hasScanned5
-                      ? 'Значения каналов подставлены автоматически из анализа твоего Wi-Fi эфира'
-                      : 'Для точного подбора каналов на 2,4 и 5 ГГц сначала выполни активный скан Wi-Fi'}
+                      ? tr('Значения каналов подставлены автоматически из анализа твоего Wi-Fi эфира', 'Channel values are auto-filled from your live Wi-Fi scan')
+                      : tr('Для точного подбора каналов на 2,4 и 5 ГГц сначала выполни активный скан Wi-Fi', 'Run an active Wi-Fi scan first to compute best 2.4 & 5 GHz channels')}
                   </div>
                 </div>
                 {(!hasScanned24 || !hasScanned5) && onScanWifi && (
                   <button className="btn sm primary" disabled={scanningWifi} onClick={onScanWifi}>
                     <IconRefresh className={scanningWifi ? 'spin' : undefined} />
-                    {scanningWifi ? 'Сканирую...' : 'Просканировать эфир'}
+                    {scanningWifi ? tr('Сканирую...', 'Scanning...') : tr('Просканировать эфир', 'Scan Wi-Fi')}
                   </button>
                 )}
               </div>

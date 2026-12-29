@@ -1266,3 +1266,278 @@ select.text-input {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
 }
+
+/* ===== Точка-индикатор обновления на иконке ⓘ ===== */
+.icon-btn {
+  position: relative;
+}
+
+.update-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent-border);
+}
+
+/* ===== Модальное окно «О программе» (в стиле NakClean) ===== */
+.about-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(4, 4, 7, 0.68);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+[data-theme="light"] .about-backdrop {
+  background: rgba(15, 23, 42, 0.34);
+}
+
+.about-modal {
+  width: 440px;
+  max-width: 100%;
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  background: #151519;
+  border: 1px solid var(--border-strong);
+  border-radius: 20px;
+  padding: 30px 28px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  position: relative;
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55);
+}
+
+[data-theme="light"] .about-modal {
+  background: #ffffff;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.18);
+}
+
+.about-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.about-close:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.about-icon-wrap {
+  width: 80px;
+  height: 80px;
+  margin-bottom: 12px;
+  filter: drop-shadow(0 8px 22px rgba(221, 180, 75, 0.28));
+}
+
+[data-theme="light"] .about-icon-wrap {
+  filter: drop-shadow(0 8px 18px rgba(15, 23, 42, 0.16));
+}
+
+.about-name {
+  margin: 0;
+  font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--text);
+}
+
+.about-tagline {
+  font-size: 13.5px;
+  color: var(--muted);
+  margin-top: 5px;
+}
+
+.about-version-pill {
+  margin-top: 13px;
+  padding: 4px 16px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 600;
+  font-family: "Cascadia Mono", Consolas, monospace;
+}
+
+.about-author {
+  margin-top: 13px;
+  font-size: 14px;
+  color: var(--text-sub);
+}
+
+.about-actions {
+  margin-top: 18px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.about-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 20px;
+  border-radius: 11px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  min-width: 224px;
+  transition: all 0.14s ease;
+}
+
+.about-pill-btn:hover:not(:disabled) {
+  border-color: var(--accent-border);
+  background: var(--surface-hover);
+}
+
+.about-pill-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.about-pill-btn.github {
+  color: var(--accent-text);
+}
+
+.about-pill-btn.primary {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+[data-theme="light"] .about-pill-btn {
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+[data-theme="light"] .about-pill-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.about-pill-btn.subtle {
+  min-width: 164px;
+  height: 34px;
+  font-size: 13px;
+  margin-top: 2px;
+}
+
+.update-ok-note {
+  font-size: 12px;
+  color: var(--ok);
+}
+
+.update-box {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  text-align: left;
+}
+
+.update-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent-text);
+  margin-bottom: 6px;
+}
+
+.update-progress-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+  margin-top: 8px;
+}
+
+.update-progress-bar {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.25s ease;
+}
+
+.changelog-box {
+  width: 100%;
+  margin-top: 4px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--field);
+  border: 1px solid var(--border);
+  text-align: left;
+}
+
+.changelog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.changelog-link {
+  border: none;
+  background: transparent;
+  color: var(--accent-text);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 0;
+}
+
+.changelog-link:hover {
+  text-decoration: underline;
+}
+
+.changelog-box ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--text-sub);
+  line-height: 1.4;
+}
+
+.about-copy {
+  margin-top: 20px;
+  font-size: 11.5px;
+  color: var(--muted);
+}

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { bridge } from './bridge';
+import { I18nProvider } from './i18n';
 import {
   AppInfo,
   AppSettings,
@@ -11,12 +12,14 @@ import {
   NetworkAppsSnapshot,
   NetworkEventsReport,
   SystemDiagnosticsReport,
+  UpdateCheckResult,
   WifiScanPayload,
   WifiTab,
 } from './types';
 import {
   IconAdapter,
   IconGlobe,
+  IconInfo,
   IconLan,
   IconMoon,
   IconOverview,
@@ -26,6 +29,7 @@ import {
   IconTests,
   IconWifi,
 } from './components/Icons';
+import { AboutModal } from './components/AboutModal';
 import { OverviewView } from './views/OverviewView';
 import { WifiView } from './views/WifiView';
 import { DnsAndRepairView } from './views/DnsAndRepairView';
@@ -39,6 +43,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
   palette: 'champagne',
   mode: 'simple',
+  language: 'ru',
   smartHomeNoDfs: true,
 };
 
@@ -69,6 +74,11 @@ export const App: React.FC = () => {
 
   const [apps, setApps] = useState<NetworkAppsSnapshot | null>(null);
   const [appsLoading, setAppsLoading] = useState(false);
+
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [aboutInitialNotes, setAboutInitialNotes] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
 
   const [toast, setToast] = useState<string | null>(null);
 
@@ -191,6 +201,32 @@ export const App: React.FC = () => {
     }
   }, [showToast]);
 
+  const checkUpdates = useCallback(
+    async (silent = false) => {
+      setCheckingUpdate(true);
+      try {
+        const res = await bridge.invoke<UpdateCheckResult>('update.check');
+        setUpdateInfo(res);
+        if (!silent) {
+          if (res.available) {
+            showToast(`Доступна новая версия NakNetwork v${res.latestVersion}`);
+          } else if (res.checked) {
+            showToast('Установлена актуальная версия NakNetwork');
+          } else if (res.errorMessage) {
+            showToast(res.errorMessage);
+          }
+        }
+      } catch (err) {
+        if (!silent) {
+          showToast(err instanceof Error ? err.message : 'Не удалось проверить обновления');
+        }
+      } finally {
+        setCheckingUpdate(false);
+      }
+    },
+    [showToast],
+  );
+
   useEffect(() => {
     let mounted = true;
     (async () => {
@@ -203,15 +239,29 @@ export const App: React.FC = () => {
             theme: info.settings.theme || 'dark',
             palette: info.settings.palette || 'champagne',
             mode: info.settings.mode || 'simple',
+            language: info.settings.language === 'en' ? 'en' : 'ru',
             smartHomeNoDfs: info.settings.smartHomeNoDfs ?? true,
           });
         }
-        if (info.startupSection) {
+        if (info.startupSection === 'about') {
+          setSection('settings');
+          setAboutOpen(true);
+        } else if (info.startupSection) {
           const valid: NavSection[] = ['overview', 'wifi', 'dns', 'tests', 'adapter', 'lan', 'router', 'settings'];
           if (valid.includes(info.startupSection as NavSection)) {
             setSection(info.startupSection as NavSection);
           }
         }
+        if (info.wasJustUpdated) {
+          setAboutInitialNotes(true);
+          setAboutOpen(true);
+          showToast(`NakNetwork успешно обновлён до v${info.version}`);
+        }
+
+        // Тихая автопроверка обновлений в фоне через 1,5 с после запуска
+        window.setTimeout(() => {
+          if (mounted) void checkUpdates(true);
+        }, 1500);
         const noDfs = info.settings?.smartHomeNoDfs ?? true;
         const startWifi = async () => {
           const initial = await loadWifi(false, noDfs);
@@ -331,6 +381,9 @@ export const App: React.FC = () => {
     diagnostics?.defaultRoutes.find((r) => !r.isVpnOrTunnel && r.nextHop && r.nextHop !== '0.0.0.0')?.nextHop;
   const connectedNetwork = wifi?.scan.networks.find((n) => n.isConnected) ?? null;
 
+  const isEn = settings.language === 'en';
+  const tr = (ru: string, en: string) => (isEn ? en : ru);
+
   const navItems: Array<{
     id: NavSection;
     label: string;
@@ -338,22 +391,23 @@ export const App: React.FC = () => {
     badge?: number;
     badgeCrit?: boolean;
   }> = [
-    { id: 'overview', label: 'Обзор', icon: <IconOverview /> },
-    { id: 'wifi', label: 'Wi-Fi эфир', icon: <IconWifi /> },
-    { id: 'dns', label: 'Сеть и DNS', icon: <IconGlobe /> },
-    { id: 'tests', label: 'Тесты линии', icon: <IconTests /> },
+    { id: 'overview', label: tr('Обзор', 'Overview'), icon: <IconOverview /> },
+    { id: 'wifi', label: tr('Wi-Fi эфир', 'Wi-Fi Analyzer'), icon: <IconWifi /> },
+    { id: 'dns', label: tr('Сеть и DNS', 'Network & DNS'), icon: <IconGlobe /> },
+    { id: 'tests', label: tr('Тесты линии', 'Line Tests'), icon: <IconTests /> },
     {
       id: 'adapter',
-      label: 'Адаптер и ПК',
+      label: tr('Адаптер и ПК', 'Adapter & PC'),
       icon: <IconAdapter />,
       badge: issuesCount > 0 ? issuesCount : undefined,
       badgeCrit: hasCritical,
     },
-    { id: 'lan', label: 'Домашняя сеть', icon: <IconLan /> },
-    { id: 'router', label: 'Настройка роутера', icon: <IconRouter /> },
+    { id: 'lan', label: tr('Домашняя сеть', 'Home Network'), icon: <IconLan /> },
+    { id: 'router', label: tr('Настройка роутера', 'Router Guide'), icon: <IconRouter /> },
   ];
 
   return (
+    <I18nProvider lang={settings.language}>
     <div className="app-shell">
       <aside className="sidebar">
         <nav className="nav-list">
@@ -385,36 +439,68 @@ export const App: React.FC = () => {
         </nav>
 
         <div className="sidebar-footer">
-          <div className="mode-toggle" title="Переключатель полноты данных">
+          <div className="mode-toggle" title={tr('Переключатель полноты данных', 'Toggle data detail level')}>
             <button
               className={settings.mode === 'simple' ? 'active' : ''}
               onClick={() => updateSettings({ mode: 'simple' })}
             >
-              Обычный
+              {tr('Обычный', 'Simple')}
             </button>
             <button
               className={settings.mode === 'engineer' ? 'active' : ''}
               onClick={() => updateSettings({ mode: 'engineer' })}
             >
-              Инженер
+              {tr('Инженер', 'Engineer')}
             </button>
           </div>
 
           <div className="sidebar-tools">
             <button
               className="icon-btn"
-              title={settings.theme === 'dark' ? 'Светлая тема' : 'Тёмная тема'}
+              title={
+                settings.theme === 'dark'
+                  ? tr('Светлая тема', 'Light theme')
+                  : tr('Тёмная тема', 'Dark theme')
+              }
               onClick={() => updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}
             >
               {settings.theme === 'dark' ? <IconSun /> : <IconMoon />}
             </button>
 
             <button
+              className="icon-btn"
+              style={{ fontSize: 11.5, fontWeight: 600 }}
+              title={tr('Переключить язык (RU / EN)', 'Switch language (RU / EN)')}
+              onClick={() => updateSettings({ language: settings.language === 'ru' ? 'en' : 'ru' })}
+            >
+              {settings.language.toUpperCase()}
+            </button>
+
+            <button
               className={`icon-btn ${section === 'settings' ? 'active' : ''}`}
-              title="Настройки и оформление"
+              title={tr('Настройки и оформление', 'Settings & appearance')}
               onClick={() => setSection('settings')}
             >
               <IconSettings size={16} />
+            </button>
+
+            <button
+              className={`icon-btn ${aboutOpen ? 'active' : ''}`}
+              title={
+                updateInfo?.available
+                  ? tr(
+                      `Доступно обновление v${updateInfo.latestVersion} - О программе`,
+                      `Update v${updateInfo.latestVersion} available - About`,
+                    )
+                  : tr('О программе и обновления', 'About & updates')
+              }
+              onClick={() => {
+                setAboutInitialNotes(false);
+                setAboutOpen(true);
+              }}
+            >
+              <IconInfo size={16} />
+              {updateInfo?.available && <span className="update-dot" />}
             </button>
           </div>
         </div>
@@ -479,9 +565,11 @@ export const App: React.FC = () => {
         {section === 'tests' && (
           <TestsView
             gatewayIp={gatewayIp}
+            uiMode={settings.mode}
             history={history}
             onSaveSpeedSnapshot={handleSaveHistory}
             onDeleteHistory={handleDeleteHistory}
+            onNotice={showToast}
           />
         )}
 
@@ -542,11 +630,23 @@ export const App: React.FC = () => {
         )}
       </main>
 
+      <AboutModal
+        open={aboutOpen}
+        version={appInfo?.version ?? '1.1.0'}
+        updateInfo={updateInfo}
+        checkingUpdate={checkingUpdate}
+        initialShowNotes={aboutInitialNotes}
+        onClose={() => setAboutOpen(false)}
+        onCheckUpdate={() => checkUpdates(false)}
+        onNotice={showToast}
+      />
+
       {toast && (
         <div className="toast" role="status">
           <span>{toast}</span>
         </div>
       )}
     </div>
+    </I18nProvider>
   );
 };

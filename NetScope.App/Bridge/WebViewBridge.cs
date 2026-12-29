@@ -7,6 +7,7 @@ using NetScope.Core.Diagnostics;
 using NetScope.Core.History;
 using NetScope.Core.Models;
 using NetScope.Core.Network;
+using NetScope.Core.Updates;
 using NetScope.Core.Wifi;
 
 namespace NetScope.App.Bridge;
@@ -38,8 +39,10 @@ public interface IHostWindowCallbacks
 {
     void PostJsonMessage(string json);
     void ApplyTheme(string theme);
+    void ApplyLanguage(string language);
     void RequestShutdown();
     Task<string?> ShowSaveReportDialogAsync(string defaultFileName);
+    Task<string?> ShowSaveCsvDialogAsync(string defaultFileName);
 }
 
 /// <summary>
@@ -61,6 +64,8 @@ public sealed class WebViewBridge : IDisposable
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
+    private const string CurrentAppVersion = "1.1.0";
+
     private readonly IHostWindowCallbacks _host;
     private readonly AppSettingsStore _settingsStore;
     private readonly FixManager _fixManager;
@@ -69,6 +74,9 @@ public sealed class WebViewBridge : IDisposable
 
     private readonly object _mtrLock = new();
     private CancellationTokenSource? _activeMtrCts;
+    private readonly object _dualPingLock = new();
+    private CancellationTokenSource? _activeDualPingCts;
+    private UpdateCheckResult? _lastUpdateCheck;
 
     // Последние результаты для быстрого снимка «До / После» и отчёта
     private WifiScanResult? _lastWifiScan;
@@ -137,6 +145,11 @@ public sealed class WebViewBridge : IDisposable
             "app.saveSettings" => HandleSaveSettings(payload),
             "app.openSystemTool" => HandleOpenSystemTool(payload),
             "app.openRouterAdmin" => HandleOpenRouterAdmin(payload),
+            "app.openUrl" => HandleOpenUrl(payload),
+
+            "update.check" => await HandleUpdateCheckAsync().ConfigureAwait(false),
+            "update.notes" => await HandleUpdateNotesAsync(payload).ConfigureAwait(false),
+            "update.install" => await HandleUpdateInstallAsync().ConfigureAwait(false),
 
             "wifi.scan" => HandleWifiScan(payload),
 
@@ -150,6 +163,9 @@ public sealed class WebViewBridge : IDisposable
 
             "network.mtr.start" => await HandleMtrStartAsync(payload).ConfigureAwait(false),
             "network.mtr.cancel" => HandleMtrCancel(),
+            "network.dualPing.start" => HandleDualPingStart(payload),
+            "network.dualPing.stop" => HandleDualPingStop(),
+            "network.gamePing" => await HandleGamePingAsync(payload).ConfigureAwait(false),
             "network.dns" => await HandleDnsAsync(payload).ConfigureAwait(false),
             "network.lan" => await HandleLanAsync(payload).ConfigureAwait(false),
             "network.pingHost" => await HandlePingHostAsync(payload).ConfigureAwait(false),
@@ -165,6 +181,7 @@ public sealed class WebViewBridge : IDisposable
             "history.compare" => HandleHistoryCompare(payload),
 
             "report.export" => await HandleExportReportAsync(payload).ConfigureAwait(false),
+            "report.exportCsv" => await HandleExportCsvAsync(payload).ConfigureAwait(false),
 
             _ => throw new InvalidOperationException($"Неизвестное действие моста: {action}")
         };
@@ -175,10 +192,12 @@ public sealed class WebViewBridge : IDisposable
         var settings = _settingsStore.Load();
         return new
         {
-            version = "1.0.1",
+            version = CurrentAppVersion,
             machineName = Environment.MachineName,
             osVersion = Environment.OSVersion.VersionString,
             isAdministrator = ElevationService.IsAdministrator(),
+            canSelfUpdate = AppUpdateService.CanSelfUpdate,
+            wasJustUpdated = _startupOptions.WasJustUpdated,
             startupSection = _startupOptions.Section,
             rollbackJournalPath = _fixManager.JournalPath,
             historyPath = _historyStore.HistoryPath,
@@ -192,6 +211,7 @@ public sealed class WebViewBridge : IDisposable
         string theme = GetString(payload, "theme", current.Theme);
         string palette = GetString(payload, "palette", current.Palette);
         string mode = GetString(payload, "mode", current.Mode);
+        string language = GetString(payload, "language", current.Language);
         bool smartHome = GetBool(payload, "smartHomeNoDfs", current.SmartHomeNoDfs);
 
         var saved = _settingsStore.Save(new AppSettings
@@ -199,10 +219,12 @@ public sealed class WebViewBridge : IDisposable
             Theme = theme,
             Palette = palette,
             Mode = mode,
+            Language = language,
             SmartHomeNoDfs = smartHome
         });
 
         _host.ApplyTheme(saved.Theme);
+        _host.ApplyLanguage(saved.Language);
         return saved;
     }
 
@@ -218,6 +240,49 @@ public sealed class WebViewBridge : IDisposable
         string ip = GetString(payload, "ipAddress", string.Empty);
         var (opened, message) = ElevationService.OpenRouterAdmin(ip);
         return new { opened, message };
+    }
+
+    private static object HandleOpenUrl(JsonElement payload)
+    {
+        string url = GetString(payload, "url", string.Empty);
+        var (opened, message) = ElevationService.OpenExternalUrl(url);
+        return new { opened, message };
+    }
+
+    private async Task<UpdateCheckResult> HandleUpdateCheckAsync()
+    {
+        var res = await AppUpdateService.CheckAsync(CurrentAppVersion).ConfigureAwait(false);
+        _lastUpdateCheck = res;
+        return res;
+    }
+
+    private async Task<ReleaseNotesResult?> HandleUpdateNotesAsync(JsonElement payload)
+    {
+        string ver = GetString(payload, "version", CurrentAppVersion);
+        return await AppUpdateService.GetNotesAsync(ver).ConfigureAwait(false);
+    }
+
+    private async Task<object> HandleUpdateInstallAsync()
+    {
+        var info = _lastUpdateCheck ?? await AppUpdateService.CheckAsync(CurrentAppVersion).ConfigureAwait(false);
+        if (!info.Available)
+        {
+            return new { started = false, message = "Установлена актуальная версия." };
+        }
+
+        if (!AppUpdateService.CanSelfUpdate)
+        {
+            if (!string.IsNullOrWhiteSpace(info.ReleaseUrl))
+                ElevationService.OpenExternalUrl(info.ReleaseUrl);
+            return new { started = false, openedBrowser = true, message = "Открыта страница релиза на GitHub (самообновление работает в портативном NakNetwork.exe)." };
+        }
+
+        var progress = new Progress<UpdateProgressEvent>(p => SendEvent("update.progress", p));
+        await AppUpdateService.InstallAsync(info, progress).ConfigureAwait(false);
+        AppUpdateService.RestartUpdated();
+        _ = Task.Delay(250).ContinueWith(_ => _host.RequestShutdown());
+
+        return new { started = true, message = $"Установлена версия v{info.LatestVersion}, перезапускаю NakNetwork..." };
     }
 
     private object HandleWifiScan(JsonElement payload)
@@ -340,6 +405,56 @@ public sealed class WebViewBridge : IDisposable
             _activeMtrCts?.Cancel();
         }
         return new { canceled = true };
+    }
+
+    private object HandleDualPingStart(JsonElement payload)
+    {
+        CancellationTokenSource cts;
+        lock (_dualPingLock)
+        {
+            _activeDualPingCts?.Cancel();
+            _activeDualPingCts?.Dispose();
+            _activeDualPingCts = new CancellationTokenSource();
+            cts = _activeDualPingCts;
+        }
+
+        string routerIp = GetString(payload, "routerIp", string.Empty);
+        string internetHost = GetString(payload, "internetHost", "77.88.8.8");
+        int intervalMs = GetInt(payload, "intervalMs", 350);
+
+        var progress = new Progress<DualPingSample>(sample => SendEvent("dualPing.sample", sample));
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await new LivePingMonitor().RunDualMonitorAsync(routerIp, internetHost, intervalMs, progress, cts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // штатная остановка
+            }
+            catch
+            {
+                // ignore
+            }
+        });
+
+        return new { started = true };
+    }
+
+    private object HandleDualPingStop()
+    {
+        lock (_dualPingLock)
+        {
+            _activeDualPingCts?.Cancel();
+        }
+        return new { stopped = true };
+    }
+
+    private static Task<GamePingBenchmarkResult> HandleGamePingAsync(JsonElement payload)
+    {
+        int rounds = GetInt(payload, "rounds", 4);
+        return new LivePingMonitor().RunGameServerPingAsync(rounds);
     }
 
     private async Task<DnsBenchmarkResult> HandleDnsAsync(JsonElement payload)
@@ -487,7 +602,7 @@ public sealed class WebViewBridge : IDisposable
         var fullReport = new NetScopeFullReport
         {
             GeneratedUtc = DateTime.UtcNow,
-            Version = "1.0.1",
+            Version = CurrentAppVersion,
             WifiScan = wifiScan,
             ChannelAdvice = advice,
             SystemDiagnostics = await diagTask.ConfigureAwait(false),
@@ -501,6 +616,20 @@ public sealed class WebViewBridge : IDisposable
         long sizeBytes = new FileInfo(savePath).Length;
 
         return new { saved = true, canceled = false, path = savePath, sizeBytes };
+    }
+
+    private async Task<object> HandleExportCsvAsync(JsonElement payload)
+    {
+        string defaultName = GetString(payload, "fileName", $"naknetwork-{DateTime.Now:yyyyMMdd-HHmmss}.csv");
+        string content = GetString(payload, "content", string.Empty);
+
+        string? savePath = await _host.ShowSaveCsvDialogAsync(defaultName).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(savePath))
+            return new { saved = false, canceled = true, path = (string?)null };
+
+        // UTF-8 с BOM, чтобы Excel в Windows сразу открывал кириллицу без кракозябр
+        await File.WriteAllTextAsync(savePath, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true)).ConfigureAwait(false);
+        return new { saved = true, canceled = false, path = savePath };
     }
 
     private void SendResponse(string id, bool ok, object? data, string? error)
@@ -563,6 +692,12 @@ public sealed class WebViewBridge : IDisposable
             _activeMtrCts?.Cancel();
             _activeMtrCts?.Dispose();
             _activeMtrCts = null;
+        }
+        lock (_dualPingLock)
+        {
+            _activeDualPingCts?.Cancel();
+            _activeDualPingCts?.Dispose();
+            _activeDualPingCts = null;
         }
     }
 }

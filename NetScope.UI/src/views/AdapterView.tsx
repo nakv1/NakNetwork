@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { bridge } from '../bridge';
+import { useI18n } from '../i18n';
 import {
   FixSnapshot,
   MeasurementComparison,
@@ -45,6 +46,7 @@ export const AdapterView: React.FC<Props> = ({
   onSaveHistory,
   onDeleteHistory,
 }) => {
+  const { tr } = useI18n();
   const [tab, setTab] = useState<'checks' | 'events' | 'history'>('checks');
   const [newLabel, setNewLabel] = useState('');
   const [beforeId, setBeforeId] = useState('');
@@ -70,14 +72,15 @@ export const AdapterView: React.FC<Props> = ({
     <>
       <div className="page-header">
         <div className="page-title-block">
-          <h1 className="page-title">Адаптер и ПК</h1>
+          <h1 className="page-title">{tr('Адаптер и ПК', 'Adapter & PC')}</h1>
           <div className="page-subtitle">
-            {diagnostics?.primaryWifiAdapterDescription || 'Системные проверки сетевого стека Windows и журнал сбоев'}
+            {diagnostics?.primaryWifiAdapterDescription ||
+              tr('Системные проверки сетевого стека Windows и журнал сбоев', 'Windows network stack diagnostics and incident log')}
           </div>
         </div>
         <div className="page-actions">
           <button className="btn" onClick={() => onOpenSystemTool('ncpa')}>
-            Адаптеры Windows
+            {tr('Адаптеры Windows', 'Windows Adapters')}
           </button>
           <button
             className="btn primary"
@@ -88,14 +91,14 @@ export const AdapterView: React.FC<Props> = ({
             }}
           >
             <IconRefresh className={loading || eventsLoading ? 'spin' : undefined} />
-            Перепроверить
+            {tr('Перепроверить', 'Re-check')}
           </button>
         </div>
       </div>
 
       <div className="subtabs-bar">
         <button className={`subtab ${tab === 'checks' ? 'active' : ''}`} onClick={() => setTab('checks')}>
-          Проверки и фиксы
+          {tr('Проверки и фиксы', 'Checks & Fixes')}
         </button>
         <button
           className={`subtab ${tab === 'events' ? 'active' : ''}`}
@@ -104,10 +107,13 @@ export const AdapterView: React.FC<Props> = ({
             if (!eventsReport && !eventsLoading) onRefreshEvents();
           }}
         >
-          Сбои за 24 ч {totalIncidents > 0 ? `(${totalIncidents})` : ''}
+          {tr('Сбои за 24 ч', '24h Incidents')} {totalIncidents > 0 ? `(${totalIncidents})` : ''}
         </button>
         <button className={`subtab ${tab === 'history' ? 'active' : ''}`} onClick={() => setTab('history')}>
-          Откаты ({snapshots.filter((s) => !s.isRolledBack).length}) и «До / После»
+          {tr(
+            `Откаты (${snapshots.filter((s) => !s.isRolledBack).length}) и «До / После»`,
+            `Rollbacks (${snapshots.filter((s) => !s.isRolledBack).length}) & History`,
+          )}
         </button>
       </div>
 
@@ -118,11 +124,11 @@ export const AdapterView: React.FC<Props> = ({
               {(diagnostics?.checks ?? []).map((check) => {
                 const badge =
                   check.severity === 'Critical'
-                    ? { text: 'Критично', cls: 'crit' }
+                    ? { text: tr('Критично', 'Critical'), cls: 'crit' }
                     : check.severity === 'Warning'
-                      ? { text: 'Внимание', cls: 'warn' }
+                      ? { text: tr('Внимание', 'Warning'), cls: 'warn' }
                       : check.severity === 'Info'
-                        ? { text: 'Инфо', cls: 'info' }
+                        ? { text: tr('Инфо', 'Info'), cls: 'info' }
                         : { text: 'OK', cls: 'ok' };
 
                 return (
@@ -172,7 +178,7 @@ export const AdapterView: React.FC<Props> = ({
                           disabled={fixingId === check.fixId}
                           onClick={() => onApplyFix(check.fixId!)}
                         >
-                          {fixingId === check.fixId ? 'Применяю...' : 'Исправить'}
+                          {fixingId === check.fixId ? tr('Применяю...', 'Applying...') : tr('Исправить', 'Fix')}
                         </button>
                       )}
                     </div>

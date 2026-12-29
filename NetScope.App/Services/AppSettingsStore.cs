@@ -8,6 +8,7 @@ public sealed class AppSettings
     public string Theme { get; set; } = "dark";          // "dark" | "light"
     public string Palette { get; set; } = "champagne";   // "champagne" | "emerald" | "mono"
     public string Mode { get; set; } = "simple";         // "simple" | "engineer"
+    public string Language { get; set; } = "ru";         // "ru" | "en"
     public bool SmartHomeNoDfs { get; set; } = true;
 }
 
@@ -69,6 +70,7 @@ public sealed class AppSettingsStore
             _ => "champagne"
         },
         Mode = string.Equals(s.Mode, "engineer", StringComparison.OrdinalIgnoreCase) ? "engineer" : "simple",
+        Language = string.Equals(s.Language, "en", StringComparison.OrdinalIgnoreCase) ? "en" : "ru",
         SmartHomeNoDfs = s.SmartHomeNoDfs
     };
 }

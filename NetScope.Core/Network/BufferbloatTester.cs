@@ -13,7 +13,13 @@ namespace NetScope.Core.Network;
 /// </summary>
 public sealed class BufferbloatTester
 {
-    private const string HttpProbeUrl = "https://www.cloudflare.com/cdn-cgi/trace";
+    private static readonly string[] HttpProbeUrls =
+    [
+        "https://ya.ru/generate_204",
+        "https://www.msftconnecttest.com/connecttest.txt",
+        "https://connectivitycheck.gstatic.com/generate_204",
+        "https://www.cloudflare.com/cdn-cgi/trace"
+    ];
 
     private static readonly HttpClient DownloadHttp = new(new SocketsHttpHandler
     {
@@ -52,6 +58,7 @@ public sealed class BufferbloatTester
 
         // 1. Замер пинга в покое (ICMP). Если внешний IP отвечает < 1.5 мс - это локальный перехват TUN/VPN.
         bool useHttpProbe = false;
+        string? activeHttpProbeUrl = null;
         var idleRtts = await MeasureIcmpPingsAsync(target, idleSamples, intervalMs: 150, ct).ConfigureAwait(false);
         bool externalTarget = !IsPrivateOrLoopbackTarget(target);
 
@@ -59,7 +66,9 @@ public sealed class BufferbloatTester
         {
             useHttpProbe = true;
             result.ProbeMethod = "HTTP (обход локального перехвата ICMP)";
-            idleRtts = await MeasureHttpProbesAsync(Math.Min(idleSamples, 6), intervalMs: 150, ct).ConfigureAwait(false);
+            var (probeUrl, httpIdle) = await MeasureHttpProbesAsync(Math.Min(idleSamples, 6), intervalMs: 150, ct).ConfigureAwait(false);
+            activeHttpProbeUrl = probeUrl;
+            idleRtts = httpIdle;
         }
 
         if (idleRtts.Count < 2)
@@ -101,8 +110,8 @@ public sealed class BufferbloatTester
         var loadedRtts = new List<double>();
         while (!loadCts.IsCancellationRequested)
         {
-            double? rtt = useHttpProbe
-                ? await SingleHttpProbeAsync(loadCts.Token).ConfigureAwait(false)
+            double? rtt = useHttpProbe && activeHttpProbeUrl != null
+                ? await SingleHttpProbeAsync(activeHttpProbeUrl, loadCts.Token).ConfigureAwait(false)
                 : await SingleIcmpPingAsync(target, 1500).ConfigureAwait(false);
 
             if (rtt.HasValue)
@@ -229,35 +238,47 @@ public sealed class BufferbloatTester
         return null;
     }
 
-    private static async Task<List<double>> MeasureHttpProbesAsync(int count, int intervalMs, CancellationToken ct)
+    private static async Task<(string? WorkingUrl, List<double> Rtts)> MeasureHttpProbesAsync(int count, int intervalMs, CancellationToken ct)
     {
-        // Прогреваем TLS-соединение, чтобы не засчитывать handshake в базовый пинг
-        _ = await SingleHttpProbeAsync(ct).ConfigureAwait(false);
+        // Находим первый доступный HTTPS-узел (Яндекс -> Microsoft NCSI -> Google -> Cloudflare) и прогреваем TLS
+        string? workingUrl = null;
+        foreach (string url in HttpProbeUrls)
+        {
+            var warmup = await SingleHttpProbeAsync(url, ct).ConfigureAwait(false);
+            if (warmup.HasValue)
+            {
+                workingUrl = url;
+                break;
+            }
+        }
 
         var rtts = new List<double>(count);
+        if (workingUrl == null)
+            return (null, rtts);
+
         for (int i = 0; i < count; i++)
         {
             ct.ThrowIfCancellationRequested();
-            var rtt = await SingleHttpProbeAsync(ct).ConfigureAwait(false);
+            var rtt = await SingleHttpProbeAsync(workingUrl, ct).ConfigureAwait(false);
             if (rtt.HasValue)
                 rtts.Add(rtt.Value);
 
             if (i + 1 < count)
                 await Task.Delay(intervalMs, ct).ConfigureAwait(false);
         }
-        return rtts;
+        return (workingUrl, rtts);
     }
 
-    private static async Task<double?> SingleHttpProbeAsync(CancellationToken ct)
+    private static async Task<double?> SingleHttpProbeAsync(string url, CancellationToken ct)
     {
         try
         {
-            using var req = new HttpRequestMessage(HttpMethod.Get, HttpProbeUrl);
-            req.Headers.UserAgent.ParseAdd("NetScope/0.2");
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.UserAgent.ParseAdd("Mozilla/5.0 NakNetwork/1.1");
             var sw = Stopwatch.StartNew();
             using var resp = await ProbeHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
             sw.Stop();
-            if (resp.IsSuccessStatusCode)
+            if (resp.IsSuccessStatusCode || resp.StatusCode == HttpStatusCode.NoContent)
                 return Math.Round(sw.Elapsed.TotalMilliseconds, 1);
         }
         catch

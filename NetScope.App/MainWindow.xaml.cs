@@ -26,6 +26,7 @@ public partial class MainWindow : Window, IHostWindowCallbacks
 
         var settings = _settingsStore.Load();
         ApplyChromeTheme(settings.Theme);
+        ApplyChromeLanguage(settings.Language);
 
         SourceInitialized += (_, _) =>
         {
@@ -40,7 +41,8 @@ public partial class MainWindow : Window, IHostWindowCallbacks
             RootFrame.Padding = new Thickness(0);
             MaxGlyph.Visibility = isMax ? Visibility.Collapsed : Visibility.Visible;
             RestoreGlyph.Visibility = isMax ? Visibility.Visible : Visibility.Collapsed;
-            MaxBtn.ToolTip = isMax ? "Восстановить" : "Развернуть";
+            bool isEn = string.Equals(_settingsStore.Load().Language, "en", StringComparison.OrdinalIgnoreCase);
+            MaxBtn.ToolTip = isMax ? (isEn ? "Restore" : "Восстановить") : (isEn ? "Maximize" : "Развернуть");
         };
 
         Loaded += MainWindow_Loaded;
@@ -297,9 +299,40 @@ public partial class MainWindow : Window, IHostWindowCallbacks
         Dispatcher.BeginInvoke(() => ApplyChromeTheme(theme));
     }
 
+    public void ApplyLanguage(string language)
+    {
+        Dispatcher.BeginInvoke(() => ApplyChromeLanguage(language));
+    }
+
     public void RequestShutdown()
     {
         Dispatcher.BeginInvoke(() => Application.Current.Shutdown());
+    }
+
+    public Task<string?> ShowSaveCsvDialogAsync(string defaultFileName)
+    {
+        var tcs = new TaskCompletionSource<string?>();
+        Dispatcher.BeginInvoke(() =>
+        {
+            try
+            {
+                bool isEn = string.Equals(_settingsStore.Load().Language, "en", StringComparison.OrdinalIgnoreCase);
+                var dlg = new SaveFileDialog
+                {
+                    Title = isEn ? "Export CSV - NakNetwork" : "Экспорт таблицы CSV - NakNetwork",
+                    Filter = "CSV (*.csv)|*.csv|All files (*.*)|*.*",
+                    DefaultExt = ".csv",
+                    FileName = defaultFileName
+                };
+                bool? ok = dlg.ShowDialog(this);
+                tcs.TrySetResult(ok == true ? dlg.FileName : null);
+            }
+            catch (Exception ex)
+            {
+                tcs.TrySetException(ex);
+            }
+        });
+        return tcs.Task;
     }
 
     public Task<string?> ShowSaveReportDialogAsync(string defaultFileName)
@@ -355,5 +388,15 @@ public partial class MainWindow : Window, IHostWindowCallbacks
         Resources["TitleBtnHoverFg"] = new SolidColorBrush(hoverFg);
 
         WebView.DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, bgColor.R, bgColor.G, bgColor.B);
+    }
+
+    private void ApplyChromeLanguage(string language)
+    {
+        bool isEn = string.Equals(language, "en", StringComparison.OrdinalIgnoreCase);
+        TitleSubText.Text = isEn ? "Wi-Fi & network diagnostics" : "диагностика сети и Wi-Fi";
+        MinBtn.ToolTip = isEn ? "Minimize" : "Свернуть";
+        bool isMax = WindowState == WindowState.Maximized;
+        MaxBtn.ToolTip = isMax ? (isEn ? "Restore" : "Восстановить") : (isEn ? "Maximize" : "Развернуть");
+        CloseBtn.ToolTip = isEn ? "Close" : "Закрыть";
     }
 }

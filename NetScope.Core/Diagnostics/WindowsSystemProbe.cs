@@ -61,7 +61,8 @@ public sealed class WindowsSystemProbe
             IsAdministrator = IsAdministrator(),
             MachineName = Environment.MachineName,
             OsVersion = Environment.OSVersion.VersionString,
-            LocationPermission = ReadLocationPermission()
+            LocationPermission = ReadLocationPermission(),
+            DeliveryOptimizationMode = ReadDeliveryOptimizationMode()
         };
 
         // Определяем текущий диапазон Wi-Fi (если не передан извне)
@@ -680,6 +681,44 @@ $out | ConvertTo-Json -Depth 4 -Compress
 
             if (type == 1 || type == 2) // REG_SZ or REG_EXPAND_SZ
                 return Encoding.Unicode.GetString(buffer, 0, (int)size).TrimEnd('\0');
+
+            return null;
+        }
+        finally
+        {
+            _ = RegCloseKey(hKey);
+        }
+    }
+
+    public static int? ReadDeliveryOptimizationMode()
+    {
+        if (!OperatingSystem.IsWindows())
+            return null;
+
+        int? policy = ReadRegDword(HkeyLocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", "DODownloadMode");
+        if (policy.HasValue) return policy;
+
+        int? cfg = ReadRegDword(HkeyLocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\DeliveryOptimization\Config", "DODownloadMode");
+        if (cfg.HasValue) return cfg;
+
+        return ReadRegDword(HkeyLocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\DeliveryOptimization\Settings", "DownloadMode");
+    }
+
+    private static int? ReadRegDword(IntPtr rootKey, string subKey, string valueName)
+    {
+        if (RegOpenKeyExW(rootKey, subKey, 0, KeyRead, out IntPtr hKey) != 0)
+            return null;
+
+        try
+        {
+            uint type = 0;
+            uint size = 4;
+            byte[] buffer = new byte[4];
+            if (RegQueryValueExW(hKey, valueName, IntPtr.Zero, ref type, buffer, ref size) != 0)
+                return null;
+
+            if (type == 4 && size == 4) // REG_DWORD
+                return BitConverter.ToInt32(buffer, 0);
 
             return null;
         }

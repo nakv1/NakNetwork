@@ -48,6 +48,7 @@ public static class SystemDiagnosticsEngine
         EvaluateBluetooth(snapshot, primaryWifi, report);
         EvaluateVpnAndRoutes(snapshot, report);
         EvaluateTcpAutoTuning(snapshot, report);
+        EvaluateDeliveryOptimization(snapshot, report);
         EvaluateLocationPermission(snapshot, report);
 
         // Итоговая честная оценка состояния ПК (0..100)
@@ -504,6 +505,62 @@ public static class SystemDiagnosticsEngine
                 Summary = $"Текущий режим TCP Auto-Tuning: {level}."
             });
         }
+    }
+
+    private static void EvaluateDeliveryOptimization(
+        SystemDiagnosticsSnapshot snapshot,
+        SystemDiagnosticsReport report)
+    {
+        int? mode = snapshot.DeliveryOptimizationMode;
+        if (mode == 3)
+        {
+            const string fixId = "disable-delivery-p2p";
+            report.AvailableFixes.Add(new FixActionDescriptor
+            {
+                Id = fixId,
+                Title = "Отключить P2P-раздачу обновлений Windows в интернет",
+                Description = "Переводит Delivery Optimization (DODownloadMode) в режим 0 (только HTTP), чтобы ПК не раздавал обновления чужим компьютерам в фоне.",
+                ActionType = FixActionType.DisableDeliveryOptimizationP2P,
+                RequiresAdmin = true,
+                ExpectedImpact = "Убирает внезапные фоновые скачки пинга и забивание канала отдачи в играх и звонках."
+            });
+
+            report.Checks.Add(new DiagnosticCheck
+            {
+                Id = "delivery-optimization-p2p",
+                Title = "P2P-раздача обновлений Windows (Delivery Optimization)",
+                Category = DiagnosticCategory.DeliveryOptimization,
+                Severity = DiagnosticSeverity.Warning,
+                Summary = "Включена раздача обновлений Windows другим ПК через интернет (DODownloadMode = 3).",
+                Details = "Служба Оптимизации доставки Windows может в фоне отдавать файлы обновлений по P2P, вызывая внезапные скачки пинга в играх и звонках.",
+                Recommendation = "Отключи P2P-раздачу (режим только HTTP) - сами обновления Windows продолжат приходить штатно.",
+                CanAutoFix = true,
+                FixId = fixId,
+                TechnicalData = new Dictionary<string, string> { ["DODownloadMode"] = "3 (LAN + Internet P2P)" }
+            });
+            return;
+        }
+
+        string modeDesc = mode switch
+        {
+            0 => "0 (только HTTP - P2P отключён)",
+            1 => "1 (только локальная сеть)",
+            2 => "2 (локальная сеть и группа)",
+            99 => "99 (простой режим без P2P)",
+            100 => "100 (обход Delivery Optimization)",
+            null => "по умолчанию (внешняя P2P-раздача не включена)",
+            _ => mode.Value.ToString()
+        };
+
+        report.Checks.Add(new DiagnosticCheck
+        {
+            Id = "delivery-optimization-p2p",
+            Title = "P2P-раздача обновлений Windows (Delivery Optimization)",
+            Category = DiagnosticCategory.DeliveryOptimization,
+            Severity = DiagnosticSeverity.Ok,
+            Summary = $"Внешняя P2P-раздача обновлений отключена - режим {modeDesc}.",
+            Details = "Служба обновлений Windows не забивает канал отдачи фоновой раздачей в интернет."
+        });
     }
 
     private static void EvaluateLocationPermission(

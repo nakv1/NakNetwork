@@ -5,6 +5,7 @@ namespace NetScope.Core.Diagnostics;
 public sealed class NetworkIncidentEvent
 {
     public string TimestampLocal { get; set; } = string.Empty;
+    public DateTimeOffset? TimestampUtc { get; set; }
     public string Source { get; set; } = string.Empty;
     public int EventId { get; set; }
     public string Severity { get; set; } = "info"; // "crit" | "warn" | "info"
@@ -58,6 +59,7 @@ Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-NCSI/Operational'; St
   Select-Object -First 15 | ForEach-Object {
     $items.Add([PSCustomObject]@{
       t = $_.TimeCreated.ToString('dd.MM HH:mm:ss')
+      ts = $_.TimeCreated.ToUniversalTime().ToString('o')
       src = 'NCSI'
       id = $_.Id
       msg = ($_.Message -split ""`n"")[0]
@@ -70,6 +72,7 @@ Get-WinEvent -FilterHashtable @{LogName='System'; StartTime=$since} -ErrorAction
   Select-Object -First 20 | ForEach-Object {
     $items.Add([PSCustomObject]@{
       t = $_.TimeCreated.ToString('dd.MM HH:mm:ss')
+      ts = $_.TimeCreated.ToUniversalTime().ToString('o')
       src = $_.ProviderName
       id = $_.Id
       msg = ($_.Message -split ""`n"")[0]
@@ -82,6 +85,7 @@ Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-WLAN-AutoConfig/Opera
   Select-Object -First 10 | ForEach-Object {
     $items.Add([PSCustomObject]@{
       t = $_.TimeCreated.ToString('dd.MM HH:mm:ss')
+      ts = $_.TimeCreated.ToUniversalTime().ToString('o')
       src = 'WLAN'
       id = $_.Id
       msg = ($_.Message -split ""`n"")[0]
@@ -126,12 +130,23 @@ Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-WLAN-AutoConfig/Opera
         foreach (var el in elements)
         {
             string t = el.TryGetProperty("t", out var tEl) ? tEl.GetString() ?? "" : "";
+            string ts = el.TryGetProperty("ts", out var tsEl) ? tsEl.GetString() ?? "" : "";
             string src = el.TryGetProperty("src", out var sEl) ? sEl.GetString() ?? "" : "";
             int id = el.TryGetProperty("id", out var iEl) && iEl.TryGetInt32(out int n) ? n : 0;
             string msg = el.TryGetProperty("msg", out var mEl) ? mEl.GetString() ?? "" : "";
 
             var mapped = ClassifyEvent(t, src, id, msg);
             if (mapped == null) continue;
+
+            if (!string.IsNullOrWhiteSpace(ts)
+                && DateTimeOffset.TryParse(ts, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var parsedTs))
+            {
+                mapped.TimestampUtc = parsedTs;
+            }
+            else if (DateTime.TryParseExact(t, "dd.MM HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal, out var parsedLocal))
+            {
+                mapped.TimestampUtc = new DateTimeOffset(parsedLocal).ToUniversalTime();
+            }
 
             report.Events.Add(mapped);
             if (src == "NCSI" && msg.Contains("SuspectDnsProbeFailed", StringComparison.OrdinalIgnoreCase))
@@ -145,7 +160,8 @@ Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-WLAN-AutoConfig/Opera
         }
 
         report.Events = report.Events
-            .OrderByDescending(e => e.TimestampLocal, StringComparer.Ordinal)
+            .OrderByDescending(e => e.TimestampUtc ?? DateTimeOffset.MinValue)
+            .ThenByDescending(e => e.TimestampLocal, StringComparer.Ordinal)
             .Take(30)
             .ToList();
 

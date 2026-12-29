@@ -25,7 +25,7 @@ public partial class MainWindow : Window, IHostWindowCallbacks
         InitializeComponent();
 
         var settings = _settingsStore.Load();
-        ApplyChromeTheme(settings.Theme, settings.Palette);
+        ApplyChromeTheme(settings.Theme);
 
         SourceInitialized += (_, _) =>
         {
@@ -195,11 +195,30 @@ public partial class MainWindow : Window, IHostWindowCallbacks
         string ver = asm.GetName().Version?.ToString() ?? "1.0.0";
         string stamp = string.Join('|', names.OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
         string hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(ver + "|" + stamp)))[..10];
-        string cacheDir = Path.Combine(
+        string uiCacheRoot = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "NetScope",
-            "ui-cache",
-            $"{ver}-{hash}");
+            "ui-cache");
+        string cacheDir = Path.Combine(uiCacheRoot, $"{ver}-{hash}");
+
+        // Удаляем старые неиспользуемые версии кэша, чтобы не копился мусор
+        try
+        {
+            if (Directory.Exists(uiCacheRoot))
+            {
+                foreach (string oldDir in Directory.GetDirectories(uiCacheRoot))
+                {
+                    if (!string.Equals(oldDir, cacheDir, StringComparison.OrdinalIgnoreCase))
+                    {
+                        try { Directory.Delete(oldDir, recursive: true); } catch { /* ignore */ }
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // ignore
+        }
 
         string indexPath = Path.Combine(cacheDir, "index.html");
         if (File.Exists(indexPath))
@@ -275,8 +294,7 @@ public partial class MainWindow : Window, IHostWindowCallbacks
 
     public void ApplyTheme(string theme)
     {
-        var saved = _settingsStore.Load();
-        Dispatcher.BeginInvoke(() => ApplyChromeTheme(theme, saved.Palette));
+        Dispatcher.BeginInvoke(() => ApplyChromeTheme(theme));
     }
 
     public void RequestShutdown()
@@ -312,7 +330,7 @@ public partial class MainWindow : Window, IHostWindowCallbacks
 
     #endregion
 
-    private void ApplyChromeTheme(string theme, string palette)
+    private void ApplyChromeTheme(string theme)
     {
         bool isLight = string.Equals(theme, "light", StringComparison.OrdinalIgnoreCase);
 

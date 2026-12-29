@@ -13,11 +13,9 @@ interface Props {
   apps: NetworkAppsSnapshot | null;
   loading: boolean;
   fixingId: string | null;
-  isAdmin: boolean;
   onRefreshAll: () => void;
   onNavigate: (section: NavSection) => void;
   onApplyFix: (fixId: string) => void;
-  onRestartAdmin: (section: NavSection, pendingFixId?: string) => void;
   onExportReport: () => void;
   onQuickSaveHistory: (tag: 'before' | 'after') => void;
   onCopySummary: (text: string) => void;
@@ -29,11 +27,9 @@ export const OverviewView: React.FC<Props> = ({
   apps,
   loading,
   fixingId,
-  isAdmin,
   onRefreshAll,
   onNavigate,
   onApplyFix,
-  onRestartAdmin,
   onExportReport,
   onQuickSaveHistory,
   onCopySummary,
@@ -239,22 +235,13 @@ export const OverviewView: React.FC<Props> = ({
                   </div>
                   {check.canAutoFix && check.fixId && (
                     <div style={{ flexShrink: 0 }}>
-                      {isAdmin ? (
-                        <button
-                          className="btn sm primary"
-                          disabled={fixingId === check.fixId}
-                          onClick={() => onApplyFix(check.fixId!)}
-                        >
-                          {fixingId === check.fixId ? 'Применяю...' : 'Исправить'}
-                        </button>
-                      ) : (
-                        <button
-                          className="btn sm"
-                          onClick={() => onRestartAdmin('adapter', check.fixId!)}
-                        >
-                          Исправить (UAC)
-                        </button>
-                      )}
+                      <button
+                        className="btn sm primary"
+                        disabled={fixingId === check.fixId}
+                        onClick={() => onApplyFix(check.fixId!)}
+                      >
+                        {fixingId === check.fixId ? 'Применяю...' : 'Исправить'}
+                      </button>
                     </div>
                   )}
                 </div>

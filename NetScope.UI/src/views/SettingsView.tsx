@@ -1,12 +1,11 @@
 import React from 'react';
 import { AppInfo, AppSettings, PaletteName, ThemeMode, UiMode } from '../types';
-import { IconExport, IconShield } from '../components/Icons';
+import { IconExport } from '../components/Icons';
 
 interface Props {
   appInfo: AppInfo | null;
   settings: AppSettings;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
-  onRestartAdmin: () => void;
   onOpenSystemTool: (target: 'location' | 'ncpa') => void;
   onExportReport: () => void;
 }
@@ -20,8 +19,8 @@ const PALETTES: Array<{
   {
     id: 'champagne',
     name: 'Шампань (Фирменная)',
-    desc: 'Глубокий угольный фон, тёплая светлая бумага и матовое золото в стиле NakClean.',
-    swatches: ['#0a0a0c', '#1c1c22', '#d6b26a', '#f6f4ef'],
+    desc: 'Тёмная чёрно-золотая в стиле NakClean и чистая светлая тема в стиле Apple.',
+    swatches: ['#0a0a0c', '#ddb44b', '#f5f5f7', '#0071e3'],
   },
   {
     id: 'emerald',
@@ -41,7 +40,6 @@ export const SettingsView: React.FC<Props> = ({
   appInfo,
   settings,
   onUpdateSettings,
-  onRestartAdmin,
   onOpenSystemTool,
   onExportReport,
 }) => {
@@ -146,16 +144,10 @@ export const SettingsView: React.FC<Props> = ({
             <div>
               <h3 className="card-title">Система, права и отчёт</h3>
               <div className="card-sub">
-                NakNetwork v{appInfo?.version ?? '0.5.0'} · ПК {appInfo?.machineName ?? '-'}
+                NakNetwork v{appInfo?.version ?? '1.0.1'} · ПК {appInfo?.machineName ?? '-'}
               </div>
             </div>
             <div className="toolbar-group">
-              {!appInfo?.isAdministrator && (
-                <button className="btn primary" onClick={onRestartAdmin}>
-                  <IconShield />
-                  Запустить от администратора (UAC)
-                </button>
-              )}
               <button className="btn" onClick={onExportReport}>
                 <IconExport />
                 Экспорт отчёта JSON

@@ -135,12 +135,10 @@ public sealed class WebViewBridge : IDisposable
         {
             "app.getInfo" => HandleGetInfo(),
             "app.saveSettings" => HandleSaveSettings(payload),
-            "app.restartAsAdmin" => HandleRestartAsAdmin(payload),
             "app.openSystemTool" => HandleOpenSystemTool(payload),
             "app.openRouterAdmin" => HandleOpenRouterAdmin(payload),
 
             "wifi.scan" => HandleWifiScan(payload),
-            "wifi.radarSample" => HandleWifiRadarSample(payload),
 
             "diagnostics.run" => await HandleDiagnosticsRunAsync().ConfigureAwait(false),
             "diagnostics.events" => await HandleDiagnosticsEventsAsync().ConfigureAwait(false),
@@ -177,12 +175,11 @@ public sealed class WebViewBridge : IDisposable
         var settings = _settingsStore.Load();
         return new
         {
-            version = "1.0.0",
+            version = "1.0.1",
             machineName = Environment.MachineName,
             osVersion = Environment.OSVersion.VersionString,
             isAdministrator = ElevationService.IsAdministrator(),
             startupSection = _startupOptions.Section,
-            pendingFixId = _startupOptions.PendingFixId,
             rollbackJournalPath = _fixManager.JournalPath,
             historyPath = _historyStore.HistoryPath,
             settings
@@ -207,32 +204,6 @@ public sealed class WebViewBridge : IDisposable
 
         _host.ApplyTheme(saved.Theme);
         return saved;
-    }
-
-    private object HandleRestartAsAdmin(JsonElement payload)
-    {
-        if (ElevationService.IsAdministrator())
-        {
-            return new { started = false, alreadyAdmin = true, canceledByUser = false, message = "Приложение уже запущено с правами администратора." };
-        }
-
-        string? section = GetOptionalString(payload, "section");
-        string? pendingFixId = GetOptionalString(payload, "pendingFixId");
-
-        var res = ElevationService.RestartAsAdministrator(section, pendingFixId);
-        if (res.Started)
-        {
-            // Даём ответу успеть уйти в WebView2, затем мягко закрываем текущее окно
-            _ = Task.Delay(180).ContinueWith(_ => _host.RequestShutdown());
-        }
-
-        return new
-        {
-            started = res.Started,
-            alreadyAdmin = false,
-            canceledByUser = res.CanceledByUser,
-            message = res.Message
-        };
     }
 
     private static object HandleOpenSystemTool(JsonElement payload)
@@ -271,31 +242,6 @@ public sealed class WebViewBridge : IDisposable
         return new { scan, advice };
     }
 
-    private object HandleWifiRadarSample(JsonElement payload)
-    {
-        string? targetBssid = GetOptionalString(payload, "targetBssid");
-        bool activeScan = GetBool(payload, "activeScan", false);
-
-        var scanner = new WlanApiScanner();
-        var scan = scanner.Scan(triggerActiveScan: activeScan, activeScanTimeoutMs: 2500);
-        var iface = scan.Interfaces.FirstOrDefault(i => !string.IsNullOrEmpty(i.ConnectedBssid))
-            ?? scan.Interfaces.FirstOrDefault();
-
-        WifiNetworkInfo? target = !string.IsNullOrWhiteSpace(targetBssid)
-            ? scan.Networks.FirstOrDefault(n => string.Equals(n.Bssid, targetBssid, StringComparison.OrdinalIgnoreCase))
-            : scan.Networks.FirstOrDefault(n => n.IsConnected);
-
-        return new
-        {
-            timestampUtc = scan.TimestampUtc,
-            interfaceInfo = iface,
-            targetNetwork = target,
-            networksCount = scan.Networks.Count,
-            locationPermissionDenied = scan.LocationPermissionDenied,
-            errorMessage = scan.ErrorMessage
-        };
-    }
-
     private async Task<SystemDiagnosticsReport> HandleDiagnosticsRunAsync()
     {
         WifiBand? knownBand = _lastWifiScan?.Interfaces.FirstOrDefault(i => i.Band != WifiBand.Unknown)?.Band;
@@ -307,13 +253,13 @@ public sealed class WebViewBridge : IDisposable
     private static Task<NetworkEventsReport> HandleDiagnosticsEventsAsync()
         => new NetworkEventLogAnalyzer().AnalyzeLast24HoursAsync();
 
-    private static Task<DnsApplyResult> HandleDnsApplyAsync(JsonElement payload)
+    private Task<DnsApplyResult> HandleDnsApplyAsync(JsonElement payload)
     {
         string presetId = GetString(payload, "presetId", "dhcp");
         string targetScope = GetString(payload, "targetScope", "active-non-vpn");
         string? customPrimary = GetOptionalString(payload, "customPrimary");
         string? customSecondary = GetOptionalString(payload, "customSecondary");
-        return new DnsConfigService().ApplyDnsAsync(presetId, targetScope, customPrimary, customSecondary);
+        return new DnsConfigService(fixManager: _fixManager).ApplyDnsAsync(presetId, targetScope, customPrimary, customSecondary);
     }
 
     private async Task<FixExecutionResult> HandleFixApplyAsync(JsonElement payload)
@@ -541,7 +487,7 @@ public sealed class WebViewBridge : IDisposable
         var fullReport = new NetScopeFullReport
         {
             GeneratedUtc = DateTime.UtcNow,
-            Version = "0.3.0",
+            Version = "1.0.1",
             WifiScan = wifiScan,
             ChannelAdvice = advice,
             SystemDiagnostics = await diagTask.ConfigureAwait(false),

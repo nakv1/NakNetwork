@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChannelAdviceReport, WifiNetworkInfo } from '../types';
-import { IconExternal } from '../components/Icons';
+import { IconExternal, IconRefresh } from '../components/Icons';
 
 interface Props {
   connectedNetwork?: WifiNetworkInfo | null;
   advice?: ChannelAdviceReport | null;
   gatewayIp?: string;
+  scanningWifi?: boolean;
+  onScanWifi?: () => void;
   onOpenRouter: (ip: string) => void;
 }
 
@@ -192,6 +194,8 @@ export const RouterGuideView: React.FC<Props> = ({
   connectedNetwork,
   advice,
   gatewayIp,
+  scanningWifi,
+  onScanWifi,
   onOpenRouter,
 }) => {
   const detectedBrand = useMemo(
@@ -207,10 +211,20 @@ export const RouterGuideView: React.FC<Props> = ({
   }, [detectedBrand]);
 
   const guide = BRANDS.find((b) => b.id === brandId) ?? BRANDS[0];
-  const rec24Ch = advice?.band24?.recommendedChannel ?? 11;
-  const rec24W = advice?.band24?.recommendedWidthMhz ?? 20;
-  const rec5Ch = advice?.band5?.recommendedChannel ?? 36;
-  const rec5W = advice?.band5?.recommendedWidthMhz ?? 80;
+  const hasScanned24 = Boolean(
+    advice?.band24 &&
+      (advice.band24.ownBssid || advice.band24.channelScores.some((c) => c.directNetworksCount > 0)),
+  );
+  const hasScanned5 = Boolean(
+    advice?.band5 &&
+      (advice.band5.ownBssid || advice.band5.channelScores.some((c) => c.directNetworksCount > 0)),
+  );
+  const rec24Label = hasScanned24 && advice?.band24
+    ? `Кан. ${advice.band24.recommendedChannel} · ${advice.band24.recommendedWidthMhz} МГц`
+    : 'Сначала просканируй эфир';
+  const rec5Label = hasScanned5 && advice?.band5
+    ? `Кан. ${advice.band5.recommendedChannel} · ${advice.band5.recommendedWidthMhz} МГц`
+    : 'Сначала просканируй эфир';
 
   return (
     <>
@@ -286,11 +300,23 @@ export const RouterGuideView: React.FC<Props> = ({
             </div>
 
             <div className="card">
-              <h3 className="card-title">
-                Что выставить в меню {guide.name} (под твой эфир)
-              </h3>
-              <div className="card-sub">
-                Значения каналов подставлены автоматически из анализа твоего Wi-Fi эфира
+              <div className="card-header" style={{ marginBottom: 4 }}>
+                <div>
+                  <h3 className="card-title">
+                    Что выставить в меню {guide.name} (под твой эфир)
+                  </h3>
+                  <div className="card-sub">
+                    {hasScanned24 && hasScanned5
+                      ? 'Значения каналов подставлены автоматически из анализа твоего Wi-Fi эфира'
+                      : 'Для точного подбора каналов на 2,4 и 5 ГГц сначала выполни активный скан Wi-Fi'}
+                  </div>
+                </div>
+                {(!hasScanned24 || !hasScanned5) && onScanWifi && (
+                  <button className="btn sm primary" disabled={scanningWifi} onClick={onScanWifi}>
+                    <IconRefresh className={scanningWifi ? 'spin' : undefined} />
+                    {scanningWifi ? 'Сканирую...' : 'Просканировать эфир'}
+                  </button>
+                )}
               </div>
 
               <div className="router-mock">
@@ -312,11 +338,11 @@ export const RouterGuideView: React.FC<Props> = ({
                   <div className="router-mock-fields">
                     <div className="router-mock-row">
                       <span>2,4 ГГц - Канал / Ширина</span>
-                      <span className="router-mock-val mono">Кан. {rec24Ch} · {rec24W} МГц</span>
+                      <span className="router-mock-val mono">{rec24Label}</span>
                     </div>
                     <div className="router-mock-row">
                       <span>5 ГГц - Канал / Ширина</span>
-                      <span className="router-mock-val mono">Кан. {rec5Ch} · {rec5W} МГц</span>
+                      <span className="router-mock-val mono">{rec5Label}</span>
                     </div>
                     <div className="router-mock-row">
                       <span>Защита (Security)</span>

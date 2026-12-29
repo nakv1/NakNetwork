@@ -1,3 +1,5 @@
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using NetScope.Core.Diagnostics;
 using NetScope.Core.Models;
 
@@ -38,16 +40,28 @@ public sealed class NetworkRepairService
 
             case "renew-ip":
             {
-                var cmd = await _executor.RunPowerShellAsync(
-                    "$o1 = (ipconfig /release 2>&1) -join \"`n\"; $o2 = (ipconfig /renew 2>&1) -join \"`n\"; Write-Output \"$o1`n$o2\"; exit $LASTEXITCODE",
-                    timeoutMs: 25000,
-                    ct: ct).ConfigureAwait(false);
+                string? activeAdapter = DetectActivePhysicalAdapterName();
+                string script;
+                if (!string.IsNullOrWhiteSpace(activeAdapter))
+                {
+                    string escaped = activeAdapter.Replace("\"", "`\"");
+                    script = $"$o1 = (ipconfig /release \"{escaped}\" 2>&1) -join \"`n\"; $o2 = (ipconfig /renew \"{escaped}\" 2>&1) -join \"`n\"; $rc = $LASTEXITCODE; Write-Output \"$o1`n$o2\"; exit $rc";
+                }
+                else
+                {
+                    script = "$o1 = (ipconfig /release 2>&1) -join \"`n\"; $o2 = (ipconfig /renew 2>&1) -join \"`n\"; $rc = $LASTEXITCODE; Write-Output \"$o1`n$o2\"; exit $rc";
+                }
+
+                var cmd = await _executor.RunPowerShellAsync(script, timeoutMs: 25000, ct: ct).ConfigureAwait(false);
+                bool adapterOk = cmd.ExitCode == 0 || (!string.IsNullOrWhiteSpace(activeAdapter) && HasValidIpv4OnAdapter(activeAdapter));
                 return new NetworkRepairResult
                 {
-                    Success = cmd.ExitCode == 0,
+                    Success = adapterOk,
                     Action = action,
-                    Message = cmd.ExitCode == 0
-                        ? "IP-адрес обновлён у роутера (DHCP release/renew)."
+                    Message = adapterOk
+                        ? (!string.IsNullOrWhiteSpace(activeAdapter)
+                            ? $"IP-адрес обновлён у роутера для «{activeAdapter}» (DHCP release/renew)."
+                            : "IP-адрес обновлён у роутера (DHCP release/renew).")
                         : "Не удалось обновить IP-адрес.",
                     Output = cmd.StandardOutput
                 };
@@ -116,5 +130,35 @@ public sealed class NetworkRepairService
                     Message = $"Неизвестное действие починки сети: {action}"
                 };
         }
+    }
+
+    private static string? DetectActivePhysicalAdapterName()
+    {
+        foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (ni.OperationalStatus != OperationalStatus.Up) continue;
+            if (ni.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) continue;
+            if (WindowsSystemProbe.LooksLikeVpnOrTunnel(ni.Name, ni.Description)) continue;
+            if (WindowsSystemProbe.LooksLikeVirtualAdapter(ni.Name, ni.Description)) continue;
+            if (!ni.Supports(NetworkInterfaceComponent.IPv4)) continue;
+
+            var gw = ni.GetIPProperties().GatewayAddresses
+                .FirstOrDefault(g => g.Address.AddressFamily == AddressFamily.InterNetwork);
+            if (gw != null)
+                return ni.Name;
+        }
+        return null;
+    }
+
+    private static bool HasValidIpv4OnAdapter(string adapterName)
+    {
+        var ni = NetworkInterface.GetAllNetworkInterfaces()
+            .FirstOrDefault(n => string.Equals(n.Name, adapterName, StringComparison.OrdinalIgnoreCase));
+        if (ni == null || ni.OperationalStatus != OperationalStatus.Up)
+            return false;
+
+        return ni.GetIPProperties().UnicastAddresses
+            .Any(u => u.Address.AddressFamily == AddressFamily.InterNetwork
+                && !u.Address.ToString().StartsWith("169.254.", StringComparison.Ordinal));
     }
 }

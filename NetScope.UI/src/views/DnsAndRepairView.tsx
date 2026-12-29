@@ -9,9 +9,8 @@ import {
 import { IconRefresh } from '../components/Icons';
 
 interface Props {
-  isAdmin: boolean;
   onNotice: (msg: string) => void;
-  onRestartAdmin: () => void;
+  onDnsChanged?: () => void;
 }
 
 const DNS_CARDS = [
@@ -93,7 +92,7 @@ const REPAIR_ACTIONS = [
   },
 ];
 
-export const DnsAndRepairView: React.FC<Props> = ({ isAdmin, onNotice, onRestartAdmin }) => {
+export const DnsAndRepairView: React.FC<Props> = ({ onNotice, onDnsChanged }) => {
   const [tab, setTab] = useState<'dns' | 'repair'>('dns');
   const [adapters, setAdapters] = useState<AdapterDnsState[]>([]);
   const [targetScope, setTargetScope] = useState<string>('active-non-vpn');
@@ -153,8 +152,8 @@ export const DnsAndRepairView: React.FC<Props> = ({ isAdmin, onNotice, onRestart
       });
       setAdapters(res.currentStates);
       onNotice(res.message);
-      if (res.requiresAdmin) {
-        onRestartAdmin();
+      if (res.success) {
+        onDnsChanged?.();
       }
     } catch (err) {
       onNotice(err instanceof Error ? err.message : 'Ошибка применения DNS');
@@ -169,7 +168,6 @@ export const DnsAndRepairView: React.FC<Props> = ({ isAdmin, onNotice, onRestart
       const res = await bridge.invoke<NetworkRepairResult>('network.repair', { action });
       setLastRepair(res);
       onNotice(res.message);
-      if (res.requiresAdmin) onRestartAdmin();
     } catch (err) {
       onNotice(err instanceof Error ? err.message : 'Ошибка выполнения команды');
     } finally {
@@ -423,11 +421,6 @@ export const DnsAndRepairView: React.FC<Props> = ({ isAdmin, onNotice, onRestart
                     </button>
                   </div>
                   <div style={{ fontSize: 13.5, color: 'var(--text-sub)' }}>{item.desc}</div>
-                  {item.needsAdmin && !isAdmin && (
-                    <div style={{ fontSize: 12, color: 'var(--warn)', marginTop: 6 }}>
-                      Требуются права администратора
-                    </div>
-                  )}
                 </div>
               ))}
             </div>

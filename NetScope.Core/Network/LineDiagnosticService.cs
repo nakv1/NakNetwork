@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using NetScope.Core.Diagnostics;
 using NetScope.Core.Models;
 using NetScope.Core.Wifi;
@@ -90,11 +91,12 @@ public sealed class LineDiagnosticService
         return result;
     }
 
-    private static (string AdapterName, string? GatewayIp, bool HasVpn) DetectPrimaryAdapterAndGateway()
+    private static (string AdapterName, string? GatewayIp, bool HasActiveVpnRoute) DetectPrimaryAdapterAndGateway()
     {
         string adapterName = string.Empty;
         string? gatewayIp = null;
-        bool hasVpn = false;
+
+        var interfacesByIndex = new Dictionary<int, (NetworkInterface Ni, bool IsVpn)>();
 
         foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
         {
@@ -102,9 +104,22 @@ public sealed class LineDiagnosticService
             if (ni.NetworkInterfaceType is NetworkInterfaceType.Loopback) continue;
 
             bool isVpn = WindowsSystemProbe.LooksLikeVpnOrTunnel(ni.Name, ni.Description);
-            if (isVpn) hasVpn = true;
-
             bool isVirtual = WindowsSystemProbe.LooksLikeVirtualAdapter(ni.Name, ni.Description);
+
+            if (ni.Supports(NetworkInterfaceComponent.IPv4))
+            {
+                try
+                {
+                    var v4 = ni.GetIPProperties().GetIPv4Properties();
+                    if (v4 != null)
+                        interfacesByIndex[v4.Index] = (ni, isVpn);
+                }
+                catch
+                {
+                    // ignore
+                }
+            }
+
             var gw = ni.GetIPProperties().GatewayAddresses
                 .FirstOrDefault(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any))
                 ?.Address.ToString();
@@ -121,7 +136,77 @@ public sealed class LineDiagnosticService
             }
         }
 
-        return (adapterName, gatewayIp, hasVpn);
+        // Проверяем реальный маршрут по умолчанию 0.0.0.0/0 с минимальной метрикой
+        // (спящий Radmin VPN с метрикой 9257 НЕ считается активным VPN для интернета)
+        bool hasActiveVpnRoute = OperatingSystem.IsWindows() && IsDefaultRouteViaVpn(interfacesByIndex);
+        return (adapterName, gatewayIp, hasActiveVpnRoute);
+    }
+
+    private static bool IsDefaultRouteViaVpn(Dictionary<int, (NetworkInterface Ni, bool IsVpn)> interfacesByIndex)
+    {
+        int size = 0;
+        _ = GetIpForwardTable(IntPtr.Zero, ref size, false);
+        if (size <= 0)
+            return false;
+
+        IntPtr buf = Marshal.AllocHGlobal(size + 1024);
+        try
+        {
+            if (GetIpForwardTable(buf, ref size, false) != 0)
+                return false;
+
+            int count = Marshal.ReadInt32(buf);
+            IntPtr rowPtr = IntPtr.Add(buf, 4);
+            int rowSize = Marshal.SizeOf<MibIpForwardRow>();
+
+            long bestMetric = long.MaxValue;
+            bool bestIsVpn = false;
+
+            for (int i = 0; i < count; i++)
+            {
+                var row = Marshal.PtrToStructure<MibIpForwardRow>(IntPtr.Add(rowPtr, i * rowSize));
+                if (row.dwForwardDest != 0 || row.dwForwardMask != 0)
+                    continue;
+
+                if (!interfacesByIndex.TryGetValue((int)row.dwForwardIfIndex, out var entry))
+                    continue;
+
+                long metric = row.dwForwardMetric1;
+                if (metric < bestMetric)
+                {
+                    bestMetric = metric;
+                    bestIsVpn = entry.IsVpn;
+                }
+            }
+
+            return bestIsVpn;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buf);
+        }
+    }
+
+    [DllImport("iphlpapi.dll", SetLastError = true)]
+    private static extern int GetIpForwardTable(IntPtr pIpForwardTable, ref int pdwSize, [MarshalAs(UnmanagedType.Bool)] bool bOrder);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MibIpForwardRow
+    {
+        public uint dwForwardDest;
+        public uint dwForwardMask;
+        public uint dwForwardPolicy;
+        public uint dwForwardNextHop;
+        public uint dwForwardIfIndex;
+        public uint dwForwardType;
+        public uint dwForwardProto;
+        public uint dwForwardAge;
+        public uint dwForwardNextHopAS;
+        public uint dwForwardMetric1;
+        public uint dwForwardMetric2;
+        public uint dwForwardMetric3;
+        public uint dwForwardMetric4;
+        public uint dwForwardMetric5;
     }
 
     private static async Task<LineCheckStep> CheckRouterAsync(string? gatewayIp, CancellationToken ct)
@@ -226,34 +311,49 @@ public sealed class LineDiagnosticService
         };
     }
 
+    private static readonly (string Label, string Url)[] InternetProbeEndpoints =
+    [
+        ("Microsoft NCSI", "https://www.msftconnecttest.com/connecttest.txt"),
+        ("Яндекс", "https://ya.ru/generate_204"),
+        ("Google", "https://connectivitycheck.gstatic.com/generate_204"),
+        ("Cloudflare", "https://www.cloudflare.com/cdn-cgi/trace")
+    ];
+
     private static async Task<LineCheckStep> CheckInternetAsync(bool hasVpn, CancellationToken ct)
     {
-        try
+        foreach (var (label, url) in InternetProbeEndpoints)
         {
-            using var req = new HttpRequestMessage(HttpMethod.Get, "https://www.cloudflare.com/cdn-cgi/trace");
-            req.Headers.UserAgent.ParseAdd("Mozilla/5.0 NakNetwork/0.5");
-            var sw = Stopwatch.StartNew();
-            using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-            sw.Stop();
-            double ms = Math.Round(sw.Elapsed.TotalMilliseconds, 1);
-
-            if (resp.IsSuccessStatusCode)
+            try
             {
-                return new LineCheckStep
+                using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                req.Headers.UserAgent.ParseAdd("Mozilla/5.0 NakNetwork/1.0");
+                var sw = Stopwatch.StartNew();
+                using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+                sw.Stop();
+                double ms = Math.Round(sw.Elapsed.TotalMilliseconds, 1);
+
+                if (resp.IsSuccessStatusCode || resp.StatusCode == HttpStatusCode.NoContent)
                 {
-                    Id = "internet",
-                    Title = "4. Выход в интернет",
-                    Status = hasVpn ? "warn" : (ms > 220 ? "warn" : "ok"),
-                    Metric = $"{ms} мс",
-                    Detail = hasVpn
-                        ? "Интернет доступен (трафик идёт через активный VPN - это добавляет задержку)"
-                        : "Прямое соединение с интернетом стабильно"
-                };
+                    return new LineCheckStep
+                    {
+                        Id = "internet",
+                        Title = "4. Выход в интернет",
+                        Status = hasVpn ? "warn" : (ms > 220 ? "warn" : "ok"),
+                        Metric = $"{ms} мс",
+                        Detail = hasVpn
+                            ? $"Интернет доступен ({label}), но трафик идёт через активный VPN - это добавляет задержку"
+                            : $"Прямое соединение с интернетом стабильно (узел: {label})"
+                    };
+                }
             }
-        }
-        catch
-        {
-            // Fallback failed
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                // Пробуем следующий запасной узел
+            }
         }
 
         return new LineCheckStep
@@ -262,7 +362,7 @@ public sealed class LineDiagnosticService
             Title = "4. Выход в интернет",
             Status = "fail",
             Metric = "Недоступен",
-            Detail = "Не удалось установить HTTPS-соединение с внешним сервером."
+            Detail = "Ни один из проверочных узлов (Microsoft, Яндекс, Google, Cloudflare) не ответил по HTTPS."
         };
     }
 

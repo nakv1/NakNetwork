@@ -10,7 +10,8 @@ public enum FixActionType
     DisableAdapterBinding = 3,
     EnableAdapterBinding = 4,
     SetWifiPowerMaxPerformance = 5,
-    SetTcpAutoTuningNormal = 6
+    SetTcpAutoTuningNormal = 6,
+    SetAdapterDns = 7
 }
 
 public sealed class FixActionDescriptor

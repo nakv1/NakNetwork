@@ -138,6 +138,8 @@ public sealed class FixManager
                 await RollbackWifiPowerAsync(snapshot, ct).ConfigureAwait(false),
             FixActionType.SetTcpAutoTuningNormal =>
                 await RollbackTcpAutoTuningAsync(snapshot, ct).ConfigureAwait(false),
+            FixActionType.SetAdapterDns =>
+                await RollbackDnsAsync(snapshot, ct).ConfigureAwait(false),
             _ => new CommandResult(-1, string.Empty, "Неподдерживаемый тип снимка.")
         };
 
@@ -520,6 +522,34 @@ public sealed class FixManager
         {
             // Оставляем безопасные значения по умолчанию
         }
+    }
+
+    public void RecordExternalSnapshot(FixSnapshot snapshot)
+    {
+        var snapshots = GetSnapshots();
+        snapshots.Add(snapshot);
+        SaveSnapshots(snapshots);
+    }
+
+    private async Task<CommandResult> RollbackDnsAsync(FixSnapshot snapshot, CancellationToken ct)
+    {
+        var lines = new List<string> { "$ErrorActionPreference = 'Stop'" };
+        foreach (var (adapter, prevValue) in snapshot.PreviousState)
+        {
+            string escaped = EscapePsSingleQuotes(adapter);
+            if (string.IsNullOrWhiteSpace(prevValue) || string.Equals(prevValue, "DHCP", StringComparison.OrdinalIgnoreCase))
+            {
+                lines.Add($"Set-DnsClientServerAddress -InterfaceAlias '{escaped}' -ResetServerAddresses");
+            }
+            else
+            {
+                var ips = prevValue.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                string arr = string.Join(",", ips.Select(ip => $"'{EscapePsSingleQuotes(ip)}'"));
+                lines.Add($"Set-DnsClientServerAddress -InterfaceAlias '{escaped}' -ServerAddresses @({arr})");
+            }
+        }
+        lines.Add("ipconfig /flushdns | Out-Null");
+        return await _executor.RunPowerShellAsync(string.Join("\n", lines), timeoutMs: 15000, ct).ConfigureAwait(false);
     }
 
     private static void TryParseSingleBool(string rawJson, string prop, out bool value)

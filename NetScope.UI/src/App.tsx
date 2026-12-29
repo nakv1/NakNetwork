@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { bridge } from './bridge';
 import {
   AppInfo,
@@ -22,7 +22,6 @@ import {
   IconOverview,
   IconRouter,
   IconSettings,
-  IconShield,
   IconSun,
   IconTests,
   IconWifi,
@@ -53,6 +52,7 @@ export const App: React.FC = () => {
 
   const [wifi, setWifi] = useState<WifiScanPayload | null>(null);
   const [wifiLoading, setWifiLoading] = useState(false);
+  const didAutoActiveWifiRef = useRef(false);
 
   const [diagnostics, setDiagnostics] = useState<SystemDiagnosticsReport | null>(null);
   const [diagLoading, setDiagLoading] = useState(false);
@@ -107,8 +107,10 @@ export const App: React.FC = () => {
           allowDfs,
         });
         setWifi(payload);
+        return payload;
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Ошибка сканирования Wi-Fi');
+        return null;
       } finally {
         setWifiLoading(false);
       }
@@ -210,8 +212,16 @@ export const App: React.FC = () => {
             setSection(info.startupSection as NavSection);
           }
         }
+        const noDfs = info.settings?.smartHomeNoDfs ?? true;
+        const startWifi = async () => {
+          const initial = await loadWifi(false, noDfs);
+          if (mounted && info.startupSection === 'wifi' && (!initial || initial.scan.networks.length <= 1)) {
+            didAutoActiveWifiRef.current = true;
+            await loadWifi(true, noDfs);
+          }
+        };
         await Promise.all([
-          loadWifi(false, info.settings?.smartHomeNoDfs ?? true),
+          startWifi(),
           loadDiagnostics(),
           loadApps(false),
         ]);
@@ -227,27 +237,11 @@ export const App: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleRestartAdmin = async (targetSection: NavSection = section, pendingFixId?: string) => {
-    try {
-      const res = await bridge.invoke<{ started: boolean; message: string }>('app.restartAsAdmin', {
-        section: targetSection,
-        pendingFixId,
-      });
-      if (!res.started) showToast(res.message);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Не удалось запросить UAC');
-    }
-  };
-
   const handleApplyFix = async (fixId: string) => {
     setFixingId(fixId);
     try {
       const res = await bridge.invoke<FixExecutionResult>('fix.apply', { fixId });
       showToast(res.message);
-      if (res.requiresAdmin) {
-        await handleRestartAdmin('adapter', fixId);
-        return;
-      }
       if (res.success) {
         await loadDiagnostics();
       }
@@ -263,10 +257,6 @@ export const App: React.FC = () => {
     try {
       const res = await bridge.invoke<FixExecutionResult>('fix.rollback', { snapshotId });
       showToast(res.message);
-      if (res.requiresAdmin) {
-        await handleRestartAdmin('adapter');
-        return;
-      }
       if (res.success) {
         await loadDiagnostics();
       }
@@ -373,6 +363,10 @@ export const App: React.FC = () => {
               className={`nav-item ${section === item.id ? 'active' : ''}`}
               onClick={() => {
                 setSection(item.id);
+                if (item.id === 'wifi' && !didAutoActiveWifiRef.current && !wifiLoading && (!wifi || wifi.scan.networks.length <= 1)) {
+                  didAutoActiveWifiRef.current = true;
+                  void loadWifi(true);
+                }
                 if (item.id === 'lan' && !lan && !lanLoading) {
                   void loadLan();
                 }
@@ -422,21 +416,6 @@ export const App: React.FC = () => {
             >
               <IconSettings size={16} />
             </button>
-
-            <button
-              className={`admin-pill ${appInfo?.isAdministrator ? 'is-admin' : ''}`}
-              onClick={() => {
-                if (!appInfo?.isAdministrator) void handleRestartAdmin(section);
-              }}
-              title={
-                appInfo?.isAdministrator
-                  ? 'Запущено с правами администратора'
-                  : 'Перезапустить от имени администратора (UAC)'
-              }
-            >
-              <IconShield size={13} />
-              {appInfo?.isAdministrator ? 'Админ' : 'UAC'}
-            </button>
           </div>
         </div>
       </aside>
@@ -449,7 +428,6 @@ export const App: React.FC = () => {
             apps={apps}
             loading={wifiLoading || diagLoading}
             fixingId={fixingId}
-            isAdmin={Boolean(appInfo?.isAdministrator)}
             onRefreshAll={() => {
               void loadWifi(false);
               void loadDiagnostics();
@@ -457,7 +435,6 @@ export const App: React.FC = () => {
             }}
             onNavigate={setSection}
             onApplyFix={handleApplyFix}
-            onRestartAdmin={handleRestartAdmin}
             onExportReport={handleExportReport}
             onQuickSaveHistory={(tag) =>
               void handleSaveHistory(tag === 'before' ? 'Снимок До' : 'Снимок После', tag)
@@ -494,9 +471,8 @@ export const App: React.FC = () => {
 
         {section === 'dns' && (
           <DnsAndRepairView
-            isAdmin={Boolean(appInfo?.isAdministrator)}
             onNotice={showToast}
-            onRestartAdmin={() => void handleRestartAdmin('dns')}
+            onDnsChanged={() => void loadDiagnostics()}
           />
         )}
 
@@ -518,13 +494,11 @@ export const App: React.FC = () => {
             history={history}
             loading={diagLoading}
             fixingId={fixingId}
-            isAdmin={Boolean(appInfo?.isAdministrator)}
             uiMode={settings.mode}
             onRefresh={() => void loadDiagnostics()}
             onRefreshEvents={() => void loadEvents()}
             onApplyFix={handleApplyFix}
             onRollback={handleRollback}
-            onRestartAdmin={(fixId) => void handleRestartAdmin('adapter', fixId)}
             onOpenSystemTool={handleOpenSystemTool}
             onSaveHistory={handleSaveHistory}
             onDeleteHistory={handleDeleteHistory}
@@ -548,6 +522,11 @@ export const App: React.FC = () => {
             connectedNetwork={connectedNetwork}
             advice={wifi?.advice}
             gatewayIp={gatewayIp}
+            scanningWifi={wifiLoading}
+            onScanWifi={() => {
+              didAutoActiveWifiRef.current = true;
+              void loadWifi(true);
+            }}
             onOpenRouter={handleOpenRouter}
           />
         )}
@@ -557,7 +536,6 @@ export const App: React.FC = () => {
             appInfo={appInfo}
             settings={settings}
             onUpdateSettings={updateSettings}
-            onRestartAdmin={() => void handleRestartAdmin('settings')}
             onOpenSystemTool={handleOpenSystemTool}
             onExportReport={handleExportReport}
           />

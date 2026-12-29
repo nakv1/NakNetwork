@@ -1,7 +1,9 @@
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using NetScope.Core.Diagnostics;
+using NetScope.Core.Models;
 
 namespace NetScope.Core.Network;
 
@@ -45,11 +47,16 @@ public sealed class DnsConfigService
 
     private readonly ICommandExecutor _executor;
     private readonly Func<bool> _isAdmin;
+    private readonly FixManager? _fixManager;
 
-    public DnsConfigService(ICommandExecutor? executor = null, Func<bool>? isAdminProvider = null)
+    public DnsConfigService(
+        ICommandExecutor? executor = null,
+        Func<bool>? isAdminProvider = null,
+        FixManager? fixManager = null)
     {
         _executor = executor ?? new WindowsCommandExecutor();
         _isAdmin = isAdminProvider ?? WindowsSystemProbe.IsAdministrator;
+        _fixManager = fixManager;
     }
 
     public List<AdapterDnsState> GetAdapterDnsStates()
@@ -87,40 +94,14 @@ public sealed class DnsConfigService
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
-            IPv4InterfaceProperties? ipv4Props = null;
-            try
-            {
-                ipv4Props = ipProps.GetIPv4Properties();
-            }
-            catch
-            {
-                // На части виртуальных/VPN-интерфейсов IPv4Properties может быть недоступен.
-            }
-
             bool hasGateway = ipProps.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork);
             if (!hasGateway && ipv4Dns.Count == 0 && !isVpn)
                 continue;
 
-            string primary = ipv4Dns.FirstOrDefault() ?? string.Empty;
-            var matched = Presets.FirstOrDefault(p =>
-                string.Equals(p.Primary, primary, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(p.Secondary, primary, StringComparison.OrdinalIgnoreCase));
-
-            bool looksLikeRouterDns = primary.StartsWith("192.168.", StringComparison.Ordinal)
-                || primary.StartsWith("10.", StringComparison.Ordinal)
-                || primary.StartsWith("172.", StringComparison.Ordinal)
-                || string.IsNullOrEmpty(primary);
-
-            bool dhcpFlag = OperatingSystem.IsWindows() && ipv4Props != null ? ipv4Props.IsDhcpEnabled : true;
-            bool isDhcp = string.IsNullOrEmpty(matched.Id) && (looksLikeRouterDns || dhcpFlag);
-
-            string presetId = !string.IsNullOrEmpty(matched.Id)
-                ? matched.Id
-                : (isDhcp ? "dhcp" : "custom");
-
-            string presetName = !string.IsNullOrEmpty(matched.Name)
-                ? matched.Name
-                : (isDhcp ? "Авто (DHCP)" : "Свой DNS");
+            string? regStaticNameServer = OperatingSystem.IsWindows()
+                ? ReadInterfaceStaticNameServer(ni.Id)
+                : null;
+            var (isDhcp, presetId, presetName) = ResolveDnsMode(ipv4Dns, regStaticNameServer);
 
             list.Add(new AdapterDnsState
             {
@@ -268,6 +249,32 @@ public sealed class DnsConfigService
             };
         }
 
+        // Записываем смену DNS в журнал откатов
+        if (_fixManager != null)
+        {
+            var prevMap = new Dictionary<string, string>();
+            var appliedMap = new Dictionary<string, string>();
+            foreach (var adapter in targets)
+            {
+                prevMap[adapter.AdapterName] = adapter.IsDhcp || adapter.DnsServers.Count == 0
+                    ? "DHCP"
+                    : string.Join(",", adapter.DnsServers);
+                appliedMap[adapter.AdapterName] = isReset ? "DHCP" : string.Join(",", serversToSet);
+            }
+
+            _fixManager.RecordExternalSnapshot(new FixSnapshot
+            {
+                SnapshotId = $"dns-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..4]}",
+                CreatedUtc = DateTime.UtcNow,
+                FixId = $"set-dns:{presetId}",
+                FixTitle = $"DNS: {label}",
+                ActionType = FixActionType.SetAdapterDns,
+                TargetAdapter = string.Join(", ", updatedNames),
+                PreviousState = prevMap,
+                AppliedState = appliedMap
+            });
+        }
+
         return new DnsApplyResult
         {
             Success = true,
@@ -276,6 +283,76 @@ public sealed class DnsConfigService
             CurrentStates = GetAdapterDnsStates()
         };
     }
+
+    /// <summary>
+    /// Честно определяет, настроен ли DNS вручную или через DHCP:
+    /// проверяет реестровый ключ NameServer (DNS), а не IsDhcpEnabled (IP).
+    /// </summary>
+    public static (bool IsDhcp, string PresetId, string PresetName) ResolveDnsMode(
+        IReadOnlyList<string> activeDns,
+        string? registryStaticNameServer)
+    {
+        bool hasManualDns = !string.IsNullOrWhiteSpace(registryStaticNameServer);
+        string primary = activeDns.FirstOrDefault() ?? string.Empty;
+
+        var matched = Presets.FirstOrDefault(p =>
+            string.Equals(p.Primary, primary, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(p.Secondary, primary, StringComparison.OrdinalIgnoreCase));
+
+        if (!string.IsNullOrEmpty(matched.Id))
+            return (false, matched.Id, matched.Name);
+
+        if (hasManualDns)
+            return (false, "custom", "Свой DNS");
+
+        return (true, "dhcp", "Авто (DHCP)");
+    }
+
+    private static string? ReadInterfaceStaticNameServer(string interfaceGuid)
+    {
+        if (string.IsNullOrWhiteSpace(interfaceGuid))
+            return null;
+
+        string subKey = $@"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\{interfaceGuid}";
+        if (RegOpenKeyExW(HkeyLocalMachine, subKey, 0, KeyRead, out IntPtr hKey) != 0)
+            return null;
+
+        try
+        {
+            uint type = 0;
+            uint size = 0;
+            if (RegQueryValueExW(hKey, "NameServer", IntPtr.Zero, ref type, IntPtr.Zero, ref size) != 0 || size <= 2)
+                return null;
+
+            IntPtr buf = Marshal.AllocHGlobal((int)size);
+            try
+            {
+                if (RegQueryValueExW(hKey, "NameServer", IntPtr.Zero, ref type, buf, ref size) != 0)
+                    return null;
+                return Marshal.PtrToStringUni(buf)?.Trim();
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buf);
+            }
+        }
+        finally
+        {
+            RegCloseKey(hKey);
+        }
+    }
+
+    private static readonly IntPtr HkeyLocalMachine = new(unchecked((int)0x80000002));
+    private const uint KeyRead = 0x20019;
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+    private static extern int RegOpenKeyExW(IntPtr hKey, string lpSubKey, uint ulOptions, uint samDesired, out IntPtr phkResult);
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+    private static extern int RegQueryValueExW(IntPtr hKey, string lpValueName, IntPtr lpReserved, ref uint lpType, IntPtr lpData, ref uint lpcbData);
+
+    [DllImport("advapi32.dll")]
+    private static extern int RegCloseKey(IntPtr hKey);
 
     public static bool IsValidIpv4(string? ip)
         => !string.IsNullOrWhiteSpace(ip)

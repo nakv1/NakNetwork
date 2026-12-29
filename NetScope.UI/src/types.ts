@@ -27,7 +27,6 @@ export interface AppInfo {
   osVersion: string;
   isAdministrator: boolean;
   startupSection?: string;
-  pendingFixId?: string;
   rollbackJournalPath: string;
   historyPath: string;
   settings: AppSettings;

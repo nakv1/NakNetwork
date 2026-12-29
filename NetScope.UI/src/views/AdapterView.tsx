@@ -18,13 +18,11 @@ interface Props {
   history: MeasurementRecord[];
   loading: boolean;
   fixingId: string | null;
-  isAdmin: boolean;
   uiMode: UiMode;
   onRefresh: () => void;
   onRefreshEvents: () => void;
   onApplyFix: (fixId: string) => void;
   onRollback: (snapshotId: string) => void;
-  onRestartAdmin: (pendingFixId?: string) => void;
   onOpenSystemTool: (target: 'location' | 'ncpa') => void;
   onSaveHistory: (label: string, tag: 'before' | 'after') => Promise<void>;
   onDeleteHistory: (id: string) => Promise<void>;
@@ -38,13 +36,11 @@ export const AdapterView: React.FC<Props> = ({
   history,
   loading,
   fixingId,
-  isAdmin,
   uiMode,
   onRefresh,
   onRefreshEvents,
   onApplyFix,
   onRollback,
-  onRestartAdmin,
   onOpenSystemTool,
   onSaveHistory,
   onDeleteHistory,
@@ -118,17 +114,6 @@ export const AdapterView: React.FC<Props> = ({
       <div className="page-body">
         {tab === 'checks' && (
           <>
-            {!isAdmin && diagnostics && diagnostics.availableFixes.length > 0 && (
-              <div className="banner warn">
-                <span>
-                  Для применения сетевых исправлений нужны права администратора. Все изменения сохраняются в журнал откатов.
-                </span>
-                <button className="btn sm primary" onClick={() => onRestartAdmin()}>
-                  Запустить от админа (UAC)
-                </button>
-              </div>
-            )}
-
             <div className="check-list" style={{ marginBottom: 16 }}>
               {(diagnostics?.checks ?? []).map((check) => {
                 const badge =
@@ -182,19 +167,13 @@ export const AdapterView: React.FC<Props> = ({
                         </button>
                       )}
                       {check.canAutoFix && check.fixId && (
-                        isAdmin ? (
-                          <button
-                            className="btn sm primary"
-                            disabled={fixingId === check.fixId}
-                            onClick={() => onApplyFix(check.fixId!)}
-                          >
-                            {fixingId === check.fixId ? 'Применяю...' : 'Исправить'}
-                          </button>
-                        ) : (
-                          <button className="btn sm" onClick={() => onRestartAdmin(check.fixId!)}>
-                            Исправить (UAC)
-                          </button>
-                        )
+                        <button
+                          className="btn sm primary"
+                          disabled={fixingId === check.fixId}
+                          onClick={() => onApplyFix(check.fixId!)}
+                        >
+                          {fixingId === check.fixId ? 'Применяю...' : 'Исправить'}
+                        </button>
                       )}
                     </div>
                   </div>

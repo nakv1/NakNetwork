@@ -424,9 +424,47 @@ public sealed class DiagnosticsAndNetworkTests
         Assert.Equal(1, rep.DriverErrorsCount);
         Assert.Equal(1, rep.PortExhaustionCount);
         Assert.Equal(3, rep.Events.Count);
-        Assert.Contains("SuspectDnsProbeFailed".Length > 0 ? "NCSI" : "", rep.Summary);
+        Assert.Contains("NCSI", rep.Summary);
         Assert.True(DnsConfigService.IsValidIpv4("1.1.1.1"));
         Assert.False(DnsConfigService.IsValidIpv4("999.1.1.1"));
+    }
+
+    [Fact]
+    public void NetworkEventLogAnalyzer_SortsAcrossMonthAndYearBoundariesChronologically()
+    {
+        string raw = """
+            [
+              {"t":"31.12 23:55:00","ts":"2026-12-31T20:55:00.0000000Z","src":"VBoxNetLwf","id":12,"msg":"Драйвер обнаружил внутреннюю ошибку драйвера"},
+              {"t":"01.01 00:05:00","ts":"2027-01-01T21:05:00.0000000Z","src":"NCSI","id":4042,"msg":"ChangeReason: SuspectDnsProbeFailed"}
+            ]
+            """;
+
+        var rep = new NetworkEventsReport();
+        NetworkEventLogAnalyzer.ParseEventsJson(raw, rep);
+
+        Assert.Equal(2, rep.Events.Count);
+        Assert.Equal("01.01 00:05:00", rep.Events[0].TimestampLocal);
+        Assert.Equal("31.12 23:55:00", rep.Events[1].TimestampLocal);
+    }
+
+    [Fact]
+    public void DnsConfigService_DetectsManualCustomDnsVsDhcpCorrectly()
+    {
+        // Ручной DNS провайдера/корпоративный (NameServer не пустой) - не должен считаться Авто (DHCP)
+        var (isDhcpManual, presetManual, _) = DnsConfigService.ResolveDnsMode(["77.88.8.2"], "77.88.8.2");
+        Assert.False(isDhcpManual);
+        Assert.Equal("custom", presetManual);
+
+        // Пустой NameServer + роутерный DNS -> настоящий Авто (DHCP)
+        var (isDhcpAuto, presetAuto, _) = DnsConfigService.ResolveDnsMode(["192.168.0.1"], null);
+        Assert.True(isDhcpAuto);
+        Assert.Equal("dhcp", presetAuto);
+
+        // Известный пресет Cloudflare
+        var (isDhcpCf, presetCf, nameCf) = DnsConfigService.ResolveDnsMode(["1.1.1.1", "1.0.0.1"], "1.1.1.1,1.0.0.1");
+        Assert.False(isDhcpCf);
+        Assert.Equal("cloudflare", presetCf);
+        Assert.Equal("Cloudflare", nameCf);
     }
 
     private sealed class FakeCommandExecutor : ICommandExecutor

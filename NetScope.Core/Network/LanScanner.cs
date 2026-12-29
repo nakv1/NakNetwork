@@ -369,8 +369,8 @@ public sealed class LanScanner
     {
         return Task.Run(() =>
         {
-            // Опрашиваем всю /24 в одну параллельную волну (обычно 2-3 с вместо 10 с)
-            int workerCount = Math.Min(hosts.Count, 254);
+            // Безопасное число потоков (64) - быстро (~4-5 с) и без ARP-шторма на слабых ноутах и роутерах
+            int workerCount = Math.Min(hosts.Count, 64);
             int nextIndex = -1;
             var threads = new Thread[workerCount];
 
